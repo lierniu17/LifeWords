@@ -30,12 +30,12 @@ colors:
 
 typography:
   font-family: "'Noto Sans SC', 'Source Han Sans SC', system-ui, sans-serif"
-  display: { size: "64px", weight: "700", line-height: "76px" }
+  display: { size: "64px", weight: "700", line-height: "108.8px" }   # 1.7 倍行高
   h1: { size: "32px", weight: "700", line-height: "44px" }
   h2: { size: "24px", weight: "600", line-height: "36px" }
   body-lg: { size: "20px", weight: "400", line-height: "34px" }
   body-md: { size: "18px", weight: "400", line-height: "30px" }
-  caption: { size: "15px", weight: "400", line-height: "26px" }
+  caption: { size: "18px", weight: "400", line-height: "30px" }        # 最小字号 18px，不设更小的档
 
 spacing:
   xs: "8px"
@@ -103,10 +103,11 @@ components:
       description: "常驻的「来电界面」背景。整个会话都停在这一屏，它是场景连续性的载体。"
       variants:
         active: { bg: "#FFFFFF", border: "colors.neutral.border" }
-        dimmed: { bg: "colors.neutral.bg-container", opacity: "40%" }
+        dimmed: { bg: "colors.neutral.bg-container", decorationOpacity: "40%", note: "40% 只作用于装饰形状；来电人姓名等文字保持 secondary 墨色以满足 4.5:1" }
     TeachingCard:
       description: "浮在背景之上的教学卡片，承载当前这一个字或这一题。"
       variants:
+        scene-priming: { bg: "#FFFFFF", border: "colors.neutral.border", radius: "rounded.md" }
         icon-guided: { bg: "#FFFFFF", border: "colors.neutral.text-primary", radius: "rounded.md" }
         text-priority: { bg: "#FFFFFF", border: "colors.neutral.text-primary", radius: "rounded.md" }
         real-interface: { bg: "#FFFFFF", border: "colors.neutral.text-primary", radius: "rounded.md" }
@@ -152,7 +153,7 @@ components:
       border: "colors.neutral.text-primary"
       radius: "rounded.md"
     GroupEndCelebration:
-      description: "组末轻量确认。两张卡、一句话、两秒，然后自动继续。"
+      description: "组末轻量确认。一个面板 + 一句话 + 该组点亮字的小卡片，两秒后自动继续。不显示进度条、不显示按钮——它的作用是让学习者知道「这一组我认下了」，不是庆祝。"
       bg: "colors.neutral.bg-layout"
       duration: "2000ms"
     SessionSummaryGrid:
@@ -179,12 +180,12 @@ components:
 
 - **70% Dominant**：`colors.neutral.bg-layout` 暖白 `#FBF8F3` 承担页面底色，卡片用纯白浮起来。不用灰底、不用投影——界面是一张有体温的纸。
 - **20% Secondary**：暖灰边框与暖墨文字构建骨架。边框一律 2px，因为 1px 在低端安卓的廉价屏上会消失。
-- **10% Accent**：`colors.primary.6` 深蓝只出现在三处——主操作按钮、选中的候选块、进度条已走完的部分。状态色只在兜底与失败提示里出现。
+- **10% Accent**：`colors.primary.6` 深蓝只承担**三类语义**——主操作按钮（含麦克风）、当前选中的候选块、进度条已走完的部分。按语义用，不按次数数。状态色只在兜底与失败提示里出现。
 
 ## 2. Typography & Rhythm Layout
 
 - **字号从 18px 起**，正文 18、大正文 20、目标字 64。这是整套系统的核心决定：用户不识字的根因之一就是字太小。
-- **行高一律 1.7 倍**，中文方块字在密排时辨识度下降。
+- **行高一律 1.7 倍**，中文方块字在密排时辨识度下降。目标字 64px 对应行高 108.8px，不是 76px——大字的行高压得比 1.7 紧会显得头重脚轻。
 - **间距只有五档**（8/16/24/32/48/64），组内 16、组间 32。绝不出现 20px 这种数。
 - 对齐：所有内容左对齐，只有按钮文字居中。**不做右对齐的数字表**——这个产品里没有需要纵向比大小的数字。
 
