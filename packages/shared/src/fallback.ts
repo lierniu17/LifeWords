@@ -2,8 +2,12 @@
 //
 // The rungs are cumulative on purpose: rung 2 keeps rung 1's slow re-read and
 // enlarged line, and adds fewer choices; rung 3 keeps both and brings the icon
-// back. "Strictly decreasing difficulty" is therefore visible as a monotone
-// table, not as prose.
+// back while still showing two candidates. "Strictly decreasing difficulty" is
+// therefore visible as a monotone table, not as prose.
+//
+// Rung 3 is still a VERIFICATION attempt. It must not force the lesson back to
+// icon_guided: that would let a word loop between teach and verify forever, and
+// the spec's "rung 3 still fails -> struggling word" needs an attempt to fail.
 //
 // The ladder only ever moves forward on ONE word. When rung 3 fails, the word
 // is marked struggling and the group continues — one word must never block a
@@ -50,10 +54,14 @@ export const FALLBACK_PRESENTATIONS: Readonly<Record<FallbackLevel, FallbackPres
     level: 3,
     slowRepeat: true,
     emphasizeTargetLine: true,
-    candidateCount: 0,
-    highlightTargetPosition: false,
+    // Still a verification attempt, not a re-teach: two candidates remain and
+    // the icon returns as a hint. Going back to icon_guided would make the
+    // ladder loop forever (teach -> verify -> fail -> teach) and leave no
+    // attempt to mark as exhausted.
+    candidateCount: 2,
+    highlightTargetPosition: true,
     iconsVisible: true,
-    forcedStage: "icon_guided",
+    forcedStage: null,
   },
 };
 

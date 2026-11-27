@@ -45,16 +45,21 @@ describe("fallbackPresentation — three rungs, strictly less difficult (AC-15)"
     });
   });
 
-  it("rung 3 brings the icon back and forces the icon_guided presentation", () => {
+  it("rung 3 brings the icon back but stays a verification attempt: two candidates, no stage rollback", () => {
     expect(fallbackPresentation(3)).toEqual({
       level: 3,
       slowRepeat: true,
       emphasizeTargetLine: true,
-      candidateCount: 0,
-      highlightTargetPosition: false,
+      candidateCount: 2,
+      highlightTargetPosition: true,
       iconsVisible: true,
-      forcedStage: "icon_guided",
+      forcedStage: null,
     });
+  });
+
+  it("rung 3 keeps exactly two candidates and shows the icon (wireframe S4(3))", () => {
+    expect(fallbackPresentation(3).candidateCount).toBe(2);
+    expect(fallbackPresentation(3).iconsVisible).toBe(true);
   });
 
   it("is monotone: candidates never increase, icons never disappear", () => {
