@@ -61,7 +61,7 @@
      and `font-sans` mean what DESIGN.md says they mean.
      Keep them in step with DESIGN.md's typography.font-family entries. */
   --font-mono: "JetBrains Mono", "SF Mono", Menlo, "PingFang SC", monospace;
-  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-sans: "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
 }
 
 /* >>> generated theme values from DESIGN.md — do not edit by hand */
@@ -154,17 +154,59 @@
   color-scheme: dark;
 }
 
-/* Monospace is the DEFAULT, not an opt-in.
- *
- * DESIGN.md §Do's: "等宽字体承载数据" — titles, dates, counts and the activity
- * log all use JetBrains Mono, and prose opts OUT with `font-sans`. That is the
- * direction the components are already written in, so without this rule the
- * opt-out has nothing to opt out of: Tailwind's preflight leaves <body> on the
- * browser's sans default, and every "data" surface silently renders sans while
- * still looking plausible. The whole terminal-native character of the palette
- * lives or dies here. */
+/* LifeWords is a reading product: the UI font is the reading font. DESIGN.md
+ * defines one family ("Noto Sans SC" first), so the body opts into it instead
+ * of the template's terminal-native mono default. */
 body {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+}
+
+/* Typography scale from DESIGN.md. These are utilities rather than tokens
+ * because they combine size + weight + line-height; a test can read the exact
+ * computed values, which is how AC-UI-2 (64 / 20 / >=18 / 1.7) is guarded.
+ *
+ * line-height 1.7 is applied uniformly per AC-UI-2, including the 64px target
+ * glyph. DESIGN.md's `display` row says 76px, but that contradicts the
+ * acceptance criterion; the criterion wins until DESIGN.md is corrected.
+ *
+ * `@layer components` is deliberate: Tailwind utilities win over this layer, so
+ * `font-extrabold` can still strengthen a word at fallback level 1. Unlayered
+ * CSS would beat the utilities layer and make that override silently dead. */
+@layer components {
+  .type-display {
+    font-family: var(--font-sans);
+    font-size: 64px;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+
+  .type-h1 {
+    font-family: var(--font-sans);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+
+  .type-h2 {
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.7;
+  }
+
+  .type-body-lg {
+    font-family: var(--font-sans);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.7;
+  }
+
+  .type-body-md {
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1.7;
+  }
 }
 
 /* <progress> is the one control whose fill cannot be reached by a utility
@@ -174,14 +216,16 @@ body {
  * here rather than by rebuilding the widget out of divs. */
 .progress-bar {
   appearance: none;
+  display: block;
+  width: 100%;
   border: none;
   border-radius: var(--radius-full);
   overflow: hidden;
-  background-color: var(--color-neutral-bg-elevated);
+  background-color: var(--color-neutral-divider);
 }
 
 .progress-bar::-webkit-progress-bar {
-  background-color: var(--color-neutral-bg-elevated);
+  background-color: var(--color-neutral-divider);
 }
 
 .progress-bar::-webkit-progress-value {

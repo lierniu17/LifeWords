@@ -24,9 +24,10 @@ const preview: Preview = {
   parameters: {
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     a11y: {
-      // Report violations in the test run rather than failing on the first one,
-      // so run-story-tests returns the full list to the agent in one pass.
-      test: "todo",
+      // LifeWords components must ship with zero violations (batch 3's
+      // acceptance line). "error" makes an a11y regression fail test:stories
+      // instead of only annotating it; the addon still reports the full list.
+      test: "error",
     },
   },
   globalTypes: {
