@@ -238,8 +238,10 @@ interface MasteryEvidence {
   session_id: string;                 // 所属会话，用于跨会话掌握判定
   stage: TeachingUnit['stage'];
   word: string;
+  correct: boolean;                   // 本次听音选形是否选对（点亮判定的必要输入）
+  fallback_level: 0 | 1 | 2 | 3;      // 本次用到第几级兜底，0 表示没用
   response_latency_ms: number;
-  had_fallback: boolean;
+  had_fallback: boolean;              // 等价于 fallback_level > 0，保留便于查询
   timestamp: number;
 }
 ```
