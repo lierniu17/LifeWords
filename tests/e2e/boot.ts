@@ -109,6 +109,10 @@ function run(
     // Inherited stdio so API/vite errors land in the same scrollback.
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, ...env },
+    // Node on Windows refuses to execute a `.cmd` shim without a shell
+    // (spawn EINVAL). The pnpm command has to go through cmd.exe there; the
+    // repo path contains no spaces, so joining the arguments is safe.
+    shell: process.platform === "win32",
   });
 
   child.on("exit", (code, signal) => {

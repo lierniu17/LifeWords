@@ -1,17 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { SessionPage } from "../pages/session/index.tsx";
 
-// Placeholder home. The session UI is batch 3/4 work; batch 1 only needs the
-// router and layout skeleton to build, so this deliberately has no data
-// fetching and no domain components.
+// The link opens straight into the session. There is no login route and no
+// marketing screen: AC-1 requires the first thing on screen to be the learning
+// experience, with the anonymous learner_id created locally.
 export const Route = createFileRoute("/")({
-  component: HomePage,
+  component: SessionPage,
 });
-
-function HomePage() {
-  return (
-    <main className="mx-auto max-w-2xl p-6">
-      <h1 className="text-2xl font-semibold">LifeWords</h1>
-      <p className="mt-2 text-neutral-text-secondary">接听来电场景的教学界面将在后续批次实现。</p>
-    </main>
-  );
-}

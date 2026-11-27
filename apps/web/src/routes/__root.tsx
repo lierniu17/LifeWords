@@ -1,20 +1,15 @@
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { createRootRoute, Outlet } from "@tanstack/react-router";
 
-// The app shell. Providers live in main.tsx rather than here so this file stays
-// about layout, and so Storybook can mount routes without the provider tree.
+// The app shell is deliberately chrome-less: the wireframe is a phone screen
+// edge to edge, and a navigation bar would add a layer the design never had.
+// Providers live in main.tsx so Storybook can mount components without them.
 export const Route = createRootRoute({
   component: RootLayout,
 });
 
 function RootLayout() {
   return (
-    <div className="bg-neutral-bg-layout text-neutral-text-primary min-h-dvh">
-      <nav className="border-neutral-border flex items-center gap-4 border-b px-6 py-3">
-        <Link to="/" className="text-primary-6 text-sm font-medium hover:underline">
-          LifeWords
-        </Link>
-      </nav>
-
+    <div className="min-h-dvh">
       <Outlet />
     </div>
   );

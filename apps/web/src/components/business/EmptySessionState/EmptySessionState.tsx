@@ -8,11 +8,14 @@ import { Button } from "../../basics/Button/Button.tsx";
 export interface EmptySessionStateProps {
   onRetry?: () => void;
   message?: string;
+  /** Wireframe S7 says "再学一组"; the default keeps the component reusable. */
+  retryLabel?: string;
 }
 
 export function EmptySessionState({
   onRetry,
   message = "一个字都没点亮，也没关系。",
+  retryLabel = "再试一次",
 }: EmptySessionStateProps) {
   const cue = `今天先到这儿。${message}`;
 
@@ -26,7 +29,7 @@ export function EmptySessionState({
       <p className="type-body-lg text-neutral-text-secondary">{message}</p>
 
       <Button variant="secondary" size="md" onClick={onRetry}>
-        再试一次
+        {retryLabel}
       </Button>
 
       <p className="sr-only" aria-live="polite">

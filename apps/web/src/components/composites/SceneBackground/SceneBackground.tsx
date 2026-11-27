@@ -5,6 +5,7 @@
 // answer/decline shapes are visual context, so they are hidden from the
 // accessibility tree and the whole region is named instead (AC-UI-1, AC-UI-7).
 
+import type { ReactNode } from "react";
 import { FiBatteryCharging, FiPhoneCall, FiPhoneOff, FiUser, FiWifi } from "react-icons/fi";
 
 export type SceneBackgroundVariant = "active" | "dimmed";
@@ -14,12 +15,19 @@ export interface SceneBackgroundProps {
   callerName?: string;
   variant?: SceneBackgroundVariant;
   className?: string;
+  /**
+   * Layer-2 slot between the status bar and the call content (AC-UI-1: status
+   * bar → thin progress bar → call background → floating card). The session
+   * page passes a ProgressBar here; batch 3's own stories leave it empty.
+   */
+  headerSlot?: ReactNode;
 }
 
 export function SceneBackground({
   callerName = "妈妈",
   variant = "active",
   className,
+  headerSlot,
 }: SceneBackgroundProps) {
   const dimmed = variant === "dimmed";
   const cue = dimmed ? `${callerName}来电，画面已淡出` : `${callerName}来电`;
@@ -48,6 +56,8 @@ export function SceneBackground({
           <FiBatteryCharging />
         </span>
       </div>
+
+      {headerSlot ? <div className="px-md pt-xs">{headerSlot}</div> : null}
 
       <div className="flex flex-col items-center gap-md px-lg pb-xl pt-md">
         {/* Dimming is applied to the decorative shapes only. Fading the caller

@@ -166,16 +166,22 @@ export function TeachingCard({
 
       {variant === "scene-priming" ? (
         <div className="flex flex-col items-center gap-md">
-          <div
-            data-testid="priming-visual"
-            className="border-neutral-divider bg-neutral-bg-layout flex min-h-48 w-full items-center justify-center overflow-hidden rounded-sm border-2"
-          >
-            {screenshotSrc ? (
-              <img src={screenshotSrc} alt={screenshotAlt} className="block w-full" />
-            ) : (
-              <Glyph icon={icon} label={label} />
-            )}
-          </div>
+          {/* The call background is already the picture in the priming scene.
+              An extra empty visual slot would only push the primary action off
+              a 390×844 screen, so it appears only when there is something to
+              put in it. */}
+          {screenshotSrc || icon ? (
+            <div
+              data-testid="priming-visual"
+              className="border-neutral-divider bg-neutral-bg-layout flex min-h-48 w-full items-center justify-center overflow-hidden rounded-sm border-2"
+            >
+              {screenshotSrc ? (
+                <img src={screenshotSrc} alt={screenshotAlt} className="block w-full" />
+              ) : (
+                <Glyph icon={icon} label={label} />
+              )}
+            </div>
+          ) : null}
           <p className="type-body-lg text-neutral-text-primary text-center">
             {prompt ?? "这是有人打电话给你。"}
           </p>
@@ -201,7 +207,10 @@ export function TeachingCard({
               {word}
             </span>
           ) : null}
-          <AudioChip playing={audioPlaying} text={audioText} />
+          {/* The chip is a playing indicator here, not a permanent row: the
+              prompt already names the line, and a permanent pill pushes the
+              microphone below a 390×844 fold. */}
+          {audioPlaying || audioText ? <AudioChip playing={audioPlaying} text={audioText} /> : null}
           {prompt ? (
             <p className="type-body-lg text-neutral-text-secondary text-center">{prompt}</p>
           ) : null}

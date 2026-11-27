@@ -43,6 +43,20 @@ export const Dimmed: Story = {
   },
 };
 
+export const WithProgressSlot: Story = {
+  args: {
+    headerSlot: <div data-testid="progress-slot">第 1 组学习进度</div>,
+  },
+  play: async ({ canvasElement }) => {
+    // AC-UI-1 layer order: the slot sits after the status bar and before the
+    // call content, so the page can put the thin progress bar in layer two
+    // without duplicating the status bar.
+    const slot = within(canvasElement).getByTestId("progress-slot");
+    const avatar = within(canvasElement).getByTestId("avatar");
+    expect(slot.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
 export const LongCallerName: Story = {
   args: { callerName: "二姨妈家的表哥" },
   play: async ({ canvasElement }) => {
