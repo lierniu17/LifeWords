@@ -14,6 +14,8 @@ export interface SceneSelectProps {
   starting?: boolean;
   error?: string | null;
   voiceError?: string | null;
+  /** Shown while the one-time microphone permission request is in flight. */
+  micNote?: string | null;
   listening?: boolean;
   onSelect: () => void;
   onVoiceToggle: () => void;
@@ -24,6 +26,7 @@ export function SceneSelect({
   starting = false,
   error = null,
   voiceError = null,
+  micNote = null,
   listening = false,
   onSelect,
   onVoiceToggle,
@@ -48,6 +51,12 @@ export function SceneSelect({
 
         <div className="flex flex-col gap-md px-md pb-lg pt-md">
           <h1 className="type-h2 text-neutral-text-primary text-center">今天学什么？</h1>
+
+          {micNote ? (
+            <div data-testid="mic-permission-note">
+              <Banner variant="degraded" message={micNote} />
+            </div>
+          ) : null}
 
           {error ? <Banner variant="degraded" message={error} /> : null}
           {voiceError ? <Banner variant="degraded" message={voiceError} /> : null}

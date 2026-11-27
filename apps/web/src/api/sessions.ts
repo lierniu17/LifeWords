@@ -100,6 +100,8 @@ export interface VoiceTurnRequest {
 export interface VoiceResult {
   transcript: string;
   confidence: number;
+  /** AC-2: the scene the pre-session intent endpoint matched, if any. */
+  sceneId?: string | null;
   /** AC-18: the learner said "hold on" — keep the floor, do not judge. */
   wait?: boolean;
   /** AC-25: the server used cached audio because live TTS failed. */

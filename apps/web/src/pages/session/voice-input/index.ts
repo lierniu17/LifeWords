@@ -11,6 +11,7 @@
 // same button and the same onResult callback.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { postSceneIntent } from "../../../api/scene-intent.ts";
 import { type SessionTurnResponse, useVoiceTurn, type VoiceResult } from "../../../api/sessions.ts";
 import { type Recording, startRecording } from "../../../voice/capture.ts";
 import type { DevVoiceScript } from "../../../voice/dev-stub.ts";
@@ -127,18 +128,38 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       fail();
       return;
     }
-    if (context === "scene_select") {
-      // Scene selection happens before a session exists; the turn endpoint is
-      // session-scoped. The dev stub is the only path there for now.
-      fail();
-      return;
-    }
     let audio;
     try {
       audio = await recording.stop();
     } catch {
       // A device that ends mid-recording must still release the button; the
       // learner can tap the candidates instead.
+      fail();
+      return;
+    }
+
+    // AC-2 / PRD F02: scene choice happens before a session exists, so it uses
+    // the pre-session intent endpoint instead of the session-scoped turn.
+    if (context === "scene_select") {
+      try {
+        const intent = await postSceneIntent({
+          learnerId,
+          audioBase64: audio.base64,
+          mimeType: audio.mimeType,
+        });
+        deliver({
+          transcript: intent.transcript,
+          confidence: intent.confidence,
+          sceneId: intent.scene_id,
+          message: intent.message ?? undefined,
+        });
+      } catch {
+        fail();
+      }
+      return;
+    }
+
+    if (!sessionId) {
       fail();
       return;
     }
@@ -156,7 +177,16 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     } catch {
       fail();
     }
-  }, [context, fail, finishResponse, options.fallbackLevel, options.promptStartedAt, voiceTurn]);
+  }, [
+    context,
+    deliver,
+    fail,
+    finishResponse,
+    learnerId,
+    options.fallbackLevel,
+    options.promptStartedAt,
+    voiceTurn,
+  ]);
 
   const toggle = useCallback(async () => {
     if (listening) {
@@ -192,7 +222,9 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       return;
     }
 
-    if (!sessionId) {
+    // Scene selection is the one path that legitimately has no session yet; it
+    // posts to /scene-intent instead of the turn endpoint.
+    if (!sessionId && context !== "scene_select") {
       fail();
       return;
     }
@@ -202,7 +234,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     } catch {
       fail();
     }
-  }, [deliver, fallbackTranscript, fail, listening, sessionId, stopRecording]);
+  }, [context, deliver, fallbackTranscript, fail, listening, sessionId, stopRecording]);
 
   useEffect(() => {
     mountedRef.current = true;

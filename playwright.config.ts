@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 // ⑤b main-flow regression against the real local stack. `globalSetup` boots
@@ -11,6 +12,13 @@ import { defineConfig, devices } from "@playwright/test";
 // the base URL the same way rather than hardcoding one.
 const SLOT = Number(process.env.E2E_SLOT ?? 0);
 const VITE_PORT = 6173 + SLOT * 10;
+
+// The scene picker now asks for microphone permission before priming. Without a
+// fake device the browser has nothing to grant in headless, so the main-flow
+// regression would sit on its permission path instead of exercising the product.
+const FAKE_AUDIO = fileURLToPath(new URL("./tests/bot/fixtures/speech.wav", import.meta.url))
+  .split("\\")
+  .join("/");
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -37,6 +45,13 @@ export default defineConfig({
     // styles.css already honours — so the same rule that serves accessibility
     // also makes the suite deterministic.
     contextOptions: { reducedMotion: "reduce" },
+    launchOptions: {
+      args: [
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream",
+        `--use-file-for-fake-audio-capture=${FAKE_AUDIO}`,
+      ],
+    },
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },

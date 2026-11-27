@@ -19,6 +19,10 @@ export function GroupIntro({
   onStart,
 }: GroupIntroProps) {
   const cue = `第 ${groupIndex} 组，${words.length} 个字：${words.join("、")}`;
+  // Three words read as one row; four must read as 2×2. A 3+1 wrap makes the
+  // fourth card look like an afterthought the learner has to chase.
+  const wordLayout =
+    words.length >= 4 ? "grid w-fit grid-cols-2 gap-sm" : "flex w-fit flex-wrap gap-sm";
 
   return (
     <article
@@ -31,7 +35,11 @@ export function GroupIntro({
         第 {groupIndex} 组 · {words.length} 个字
       </p>
 
-      <div className="flex flex-wrap gap-sm" aria-hidden="true">
+      <div
+        className={wordLayout}
+        data-layout={words.length >= 4 ? "2x2" : "row"}
+        aria-hidden="true"
+      >
         {words.map((word) => (
           <WordCard key={word} word={word} size="md" variant="pending" />
         ))}

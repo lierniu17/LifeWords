@@ -6,8 +6,11 @@
 import { PHONE_CALL_SCENE_ID } from "@app/shared";
 import { useState } from "react";
 import { type CreateSessionResponse, useCreateSession } from "../../../api/sessions.ts";
+import { ensureMicPermission } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SceneSelect } from "./SceneSelect.tsx";
+
+const MIC_PERMISSION_NOTE = "我要用一下你的麦克风，才能听你说话。";
 
 export interface SceneSelectModuleProps {
   learnerId: string;
@@ -17,9 +20,18 @@ export interface SceneSelectModuleProps {
 export function SceneSelectModule({ learnerId, onStarted }: SceneSelectModuleProps) {
   const createSession = useCreateSession(learnerId);
   const [voiceMessage, setVoiceMessage] = useState<string | null>(null);
+  // Ask once at the door, not while a teaching line is playing. Denying it only
+  // removes the microphone paths; the card stays available.
+  const [permissionNote, setPermissionNote] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
 
-  const start = (): void => {
-    if (createSession.isPending) return;
+  const start = async (): Promise<void> => {
+    if (preparing || createSession.isPending) return;
+    setPreparing(true);
+    setPermissionNote(MIC_PERMISSION_NOTE);
+    await ensureMicPermission();
+    setPermissionNote(null);
+    setPreparing(false);
     createSession.mutate(PHONE_CALL_SCENE_ID, {
       onSuccess: (session) => onStarted(session),
     });
@@ -31,12 +43,14 @@ export function SceneSelectModule({ learnerId, onStarted }: SceneSelectModulePro
     context: "scene_select",
     fallbackTranscript: "打电话",
     onResult: (result) => {
-      if (result.transcript.includes("打电话")) {
+      // The Bridge owns the vocabulary match (shared pure function); the
+      // browser only reacts to the scene id it returns.
+      if (result.sceneId === PHONE_CALL_SCENE_ID) {
         setVoiceMessage(null);
-        start();
+        void start();
         return;
       }
-      setVoiceMessage("没听清，点一下卡片也行。");
+      setVoiceMessage(result.message ?? "没听清，点一下卡片也行。");
     },
   });
 
@@ -44,13 +58,14 @@ export function SceneSelectModule({ learnerId, onStarted }: SceneSelectModulePro
 
   return (
     <SceneSelect
-      starting={createSession.isPending}
+      starting={preparing || createSession.isPending}
       error={requestError}
       voiceError={voice.error ?? voiceMessage}
+      micNote={permissionNote}
       listening={voice.listening}
-      onSelect={start}
+      onSelect={() => void start()}
       onVoiceToggle={voice.toggle}
-      onRetry={start}
+      onRetry={() => void start()}
     />
   );
 }

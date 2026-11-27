@@ -78,7 +78,7 @@ export interface TeachingPanelProps {
 function OptionNote() {
   return (
     <div className="flex flex-col gap-xs">
-      <p className="type-body-md text-neutral-text-secondary">点一下，或者说「左边那个」。</p>
+      <p className="type-body-md text-neutral-text-secondary">点一下你要选的字。</p>
       <p className="type-body-md text-neutral-text-secondary">选错不扣分，会给更小的提示。</p>
     </div>
   );

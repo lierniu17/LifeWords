@@ -112,6 +112,27 @@ export function distractorPoolFor(target: string): DistractorPool | undefined {
   return groupForWord(target)?.distractors[target];
 }
 
+/**
+ * Spoken scene names (PRD F02: tap OR say the scene name).
+ *
+ * This lives beside the scene definition because the phrases are content, not
+ * logic. Matching is deliberately generous: a learner who says "我要打电话"
+ * or "接电话" is choosing the same scene, and the endpoint never has to guess.
+ */
+const SCENE_INTENT_PHRASES: Readonly<Record<string, readonly string[]>> = {
+  [PHONE_CALL_SCENE_ID]: ["打电话", "接电话", "电话"],
+};
+
+/** Resolve a transcript to a scene id, or null when nothing matches. */
+export function matchSceneIntent(transcript: string): string | null {
+  const normalized = transcript.trim();
+  if (normalized.length === 0) return null;
+  for (const [sceneId, phrases] of Object.entries(SCENE_INTENT_PHRASES)) {
+    if (phrases.some((phrase) => normalized.includes(phrase))) return sceneId;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Teaching units
 // ---------------------------------------------------------------------------

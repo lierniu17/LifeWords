@@ -31,8 +31,11 @@ export function GroupEndCelebration({
     return () => clearTimeout(timer);
   }, [autoAdvanceMs, onContinue]);
 
-  const sentence = message ?? `这一组，${words.length} 个字，你都见过了。`;
+  const sentence = message ?? "这几个字你都认得了。";
   const cue = `第 ${groupIndex} 组学完了，${words.length} 个字。马上继续。`;
+  // Same rule as the group intro: three words read as one row, four as 2×2.
+  const cardLayout =
+    words.length >= 4 ? "grid w-fit grid-cols-2 gap-xs" : "flex w-fit flex-wrap gap-xs";
 
   return (
     <section
@@ -44,7 +47,11 @@ export function GroupEndCelebration({
     >
       <p className="type-body-lg text-neutral-text-primary">{sentence}</p>
 
-      <div className="flex flex-wrap gap-xs" aria-hidden="true">
+      <div
+        className={cardLayout}
+        data-layout={words.length >= 4 ? "2x2" : "row"}
+        aria-hidden="true"
+      >
         {words.map((word) => (
           <WordCard key={word} word={word} size="md" variant="lit" />
         ))}

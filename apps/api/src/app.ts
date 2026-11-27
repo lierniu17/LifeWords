@@ -12,6 +12,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import type { Db } from "./db/client.ts";
 import { createHealthRoutes } from "./routes/health.ts";
+import { createSceneIntentRoutes } from "./routes/scene-intent.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createTestSupportRoutes } from "./routes/test-support.ts";
 import { createStubAdapters, type VoiceAdapters } from "./voice/index.ts";
@@ -54,6 +55,9 @@ export function createApp({
   });
 
   app.route("/api", createHealthRoutes(db, version));
+  // Before a session exists there is no turn to post to; this is the one
+  // spoken path that runs on the scene picker (AC-2 / PRD F02).
+  app.route("/api", createSceneIntentRoutes(voice));
   // The turn endpoint consumes the adapters; keeping them an explicit
   // dependency (rather than a module singleton) lets tests inject failures
   // without touching process env.
