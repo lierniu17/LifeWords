@@ -86,7 +86,7 @@
 
 ### 教学推进
 
-- **AC-5** 一个字组必须依次经过 `icon_guided → text_priority → real_interface`，不能跳阶、不能回退到已完成的阶段，除非触发兜底第 3 级。〔覆盖 US-5, US-6, US-7, US-8〕
+- **AC-5** **每一个目标字**依次经过 `icon_guided → text_priority → real_interface`，走完三个阶段才轮到同组的下一个字；同组内按内容定义的字序推进，组末产出该组点亮卡。不能跳阶、不能回退到已完成的阶段，除非触发兜底第 3 级。〔覆盖 US-5, US-6, US-7, US-8〕
   - **怎么验**：纯函数测试穷举所有迁移，断言非法迁移被拒绝；后台测试通过推进工具验证实际存储的阶段。
 
 - **AC-6** 四组字组的字与顺序与内容定义一致：第 1 组谁/妈/家，第 2 组接/喂/听/说，第 3 组打/电/话/通，第 4 组挂/断/时/回。〔覆盖 US-5〕
@@ -277,7 +277,7 @@
 - **打断**：人声连续 300ms 停播，300ms 冷却，不重播未念完脚本。
 - **延迟手段**：教学脚本话术在内容构建时预合成 TTS 并缓存；只有即兴对白走实时链路。指标口径为"判停提交 → 扬声器出声 ≤700ms"。
 - **语音适配层**：STT/TTS/LLM 三个窄接口，各有两个实现（真实、桩）。服务商未定，适配层按词级/句级置信度与直连/代理两种形态都留出位置。
-- **数据表**：`learners`、`sessions`、`mastery_evidence`、`session_summaries`、`scene_progress`、`rate_limit_counters`、`telemetry_events`。音频无任何字段。证据与摘要均为追加写。
+- **数据表**：`learners`、`sessions`、`scene_progress`、`mastery_evidence`、`session_summaries`、`rate_limit_counters`、`telemetry_events`，以及**支撑 SSE 断点续传的 `session_events` 事件日志**（AC-23 要求进程重启后仍能按 `Last-Event-ID` 续传，内存缓冲做不到）。音频无任何字段。证据与摘要均为追加写。
 - **接口契约**：会话建立、会话事件流（SSE）、会话结束、健康探针四类端点；事件类型沿用 `thinking / tool_call / tool_result / content / status / done`，`done` 返回点亮字集合，不返回下一步选项。
 - **SSE 可靠性**：事件带 ID，支持断点续传与去重。
 - **限流**：按 `learner_id` 与 IP 双维度、并发/每日/时长/轮次四类计数，计数落 PostgreSQL 表。
