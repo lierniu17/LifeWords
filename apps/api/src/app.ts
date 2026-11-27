@@ -54,12 +54,10 @@ export function createApp({
   });
 
   app.route("/api", createHealthRoutes(db, version));
-  app.route("/api", createSessionRoutes(db));
-
-  // Batch 4 adds the spoken-turn endpoint that consumes these. Keeping the
-  // adapters as an explicit dependency (rather than a module singleton) is what
-  // lets tests inject failures without touching process env.
-  void voice;
+  // The turn endpoint consumes the adapters; keeping them an explicit
+  // dependency (rather than a module singleton) lets tests inject failures
+  // without touching process env.
+  app.route("/api", createSessionRoutes(db, voice));
 
   // Test-support routes exist ONLY in the E2E stack. The flag is an explicit
   // construction argument, so what gets exposed is decided by reviewed code

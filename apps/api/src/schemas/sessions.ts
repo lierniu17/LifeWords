@@ -5,6 +5,7 @@
 // length", nothing about who the learner is.
 
 import { z } from "@hono/zod-openapi";
+import { SessionProgressSchema } from "./turns.ts";
 
 export const CreateSessionInputSchema = z
   .object({
@@ -28,6 +29,8 @@ export const CreateSessionResponseSchema = z
     status: SessionStatusValueSchema,
     /** Sequence of the last event stored at creation; the SSE resume point. */
     last_event_id: z.number().int(),
+    /** AC-24: the stored group boundary, so a returning learner resumes there. */
+    progress: SessionProgressSchema,
   })
   .openapi("CreateSessionResponse");
 

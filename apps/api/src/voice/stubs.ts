@@ -180,14 +180,11 @@ export interface StubVoiceSet {
 }
 
 /** The default local/E2E voice stack: scripted, cached, no network. */
-export function createStubVoiceSet(
-  options: { transcript?: string; confidence?: number } = {},
-): StubVoiceSet {
+export function createStubVoiceSet(options: ScriptedSttOptions = {}): StubVoiceSet {
   return {
-    stt: new ScriptedSttAdapter({
-      transcript: options.transcript,
-      confidence: options.confidence,
-    }),
+    // Forward the whole option set: failure injection (`once`/`always`) is how
+    // AC-25's degradation paths are exercised from the route and E2E layers.
+    stt: new ScriptedSttAdapter(options),
     tts: new PlaceholderTtsAdapter(),
     llm: new FixedLlmAdapter(),
     cache: new InMemoryTtsCache([TTS_TRANSITION_LINE]),

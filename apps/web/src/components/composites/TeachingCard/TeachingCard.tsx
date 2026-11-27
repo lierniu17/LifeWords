@@ -236,7 +236,10 @@ export function TeachingCard({
                 真机截屏占位（不使用生成界面图）
               </div>
             )}
-            {word ? (
+            {/* The highlight belongs ON a real screenshot (AC-8). On the
+                placeholder it would both cover the placeholder copy and hand
+                the target glyph to the learner before they listen (AC-10). */}
+            {screenshotSrc && word ? (
               <span
                 data-testid="target-highlight"
                 className="type-h1 border-neutral-text-primary bg-neutral-bg-container absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 px-sm"

@@ -6,10 +6,17 @@
 // to a freshly created one. Neither failure shows up as an error — only as a
 // screen that silently does not refresh.
 
-import type { AgentEvent, SessionSummary } from "@app/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AgentEvent, SessionSummary, TeachingStage } from "@app/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api } from "./client.ts";
+
+export interface SessionProgress {
+  group_index: number;
+  word_index: number;
+  stage: TeachingStage;
+  current_word: string;
+}
 
 export interface CreateSessionResponse {
   session_id: string;
@@ -17,6 +24,8 @@ export interface CreateSessionResponse {
   scene_id: string;
   status: "active" | "completed" | "ended_early" | "time_limit";
   last_event_id: number;
+  /** AC-24: the stored group boundary for a returning learner. */
+  progress: SessionProgress;
 }
 
 export interface EndSessionInput {
@@ -25,15 +34,66 @@ export interface EndSessionInput {
   explicit_fatigue?: boolean;
 }
 
-/** The spoken-turn contract the UI expects; see the batch-4 report. */
-export interface VoiceTurnRequest {
-  audio_base64: string;
-  mime_type: string;
-  context: "scene_select" | "repeat" | "verify" | "recap";
-  target?: string;
+export type SessionTurnInput =
+  | { mode: "start"; group_index?: number; word_index?: number }
+  | { mode: "repeat_end"; learner_confirmed?: boolean }
+  | {
+      mode: "tap";
+      context: "verify";
+      selected_word: string;
+      response_latency_ms: number;
+      fallback_level: 0 | 1 | 2 | 3;
+    }
+  | {
+      mode: "voice";
+      context: "repeat" | "verify" | "recap";
+      audio_base64: string;
+      mime_type: string;
+      response_latency_ms?: number;
+      fallback_level?: 0 | 1 | 2 | 3;
+    };
+
+export interface SessionTurnResponse {
+  kind: "state" | "judged" | "repeat" | "recap" | "confirm" | "fallback" | "paused";
+  transcript?: string;
+  confidence?: number;
+  band?: "high" | "medium" | "low";
+  correct?: boolean;
+  evidence_recorded: boolean;
+  fallback_level?: 0 | 1 | 2 | 3;
+  stage: TeachingStage;
+  group_index: number;
+  word_index: number;
+  current_word: string;
+  lit_words: string[];
+  struggling_words: string[];
+  word_complete: boolean;
+  group_complete: boolean;
+  scene_complete: boolean;
+  struggling_word: string | null;
+  reason?: string;
+  message?: string;
 }
 
-export interface VoiceTurnResponse {
+export interface SessionProgressResponse {
+  session_id: string;
+  learner_id: string;
+  scene_id: string;
+  progress: SessionProgress;
+  lit_words: string[];
+  struggling_words: string[];
+}
+
+/** The spoken turn: one recorded turn through the same endpoint as taps. */
+export interface VoiceTurnRequest {
+  context: "repeat" | "verify" | "recap";
+  audio_base64: string;
+  mime_type: string;
+  response_latency_ms?: number;
+  fallback_level?: 0 | 1 | 2 | 3;
+}
+
+export interface VoiceResult {
   transcript: string;
   confidence: number;
 }
@@ -43,6 +103,8 @@ export const sessionKeys = {
   detail: (learnerId: string, sessionId: string) => ["sessions", learnerId, sessionId] as const,
   events: (learnerId: string, sessionId: string) =>
     ["sessions", learnerId, sessionId, "events"] as const,
+  progress: (learnerId: string, sessionId: string) =>
+    ["sessions", learnerId, sessionId, "progress"] as const,
   voiceTurn: (learnerId: string, sessionId: string) =>
     ["sessions", learnerId, sessionId, "voice-turn"] as const,
 };
@@ -81,23 +143,46 @@ export function useEndSession(learnerId: string, sessionId: string | null) {
 }
 
 /**
- * Post one recorded turn to the Bridge.
+ * Post one turn — tapped or spoken — to the Bridge.
  *
- * The Bridge's service layer already implements the degradation path
- * (`handleSpokenTurn`), but batch 2 did not mount an HTTP route for it. The
- * route is therefore the one missing piece the batch-4 report asks the user to
- * decide on; until it exists this mutation surfaces a recoverable error and the
- * UI falls back to tapping.
+ * The server records evidence and advances the stored position on the same
+ * request, so the client's optimistic UI and the append-only log stay in step.
  */
-export function useVoiceTurn(learnerId: string, sessionId: string | null) {
+export function useSubmitTurn(learnerId: string, sessionId: string | null) {
   return useMutation({
-    mutationFn: async (request: VoiceTurnRequest) => {
+    mutationFn: async (input: SessionTurnInput) => {
       if (!sessionId) throw new Error("还没有会话");
-      return api.post<VoiceTurnResponse>(`/sessions/${sessionId}/turn`, {
-        ...request,
+      return api.post<SessionTurnResponse>(`/sessions/${sessionId}/turn`, {
         learner_id: learnerId,
+        ...input,
       });
     },
+  });
+}
+
+/** Voice is the same turn endpoint with `mode: "voice"`. */
+export function useVoiceTurn(learnerId: string, sessionId: string | null) {
+  const submit = useSubmitTurn(learnerId, sessionId);
+
+  return {
+    ...submit,
+    mutateAsync: (request: VoiceTurnRequest) =>
+      submit.mutateAsync({ mode: "voice", ...request } as SessionTurnInput),
+  };
+}
+
+/** AC-24: the server's stored resume point, used on refresh/re-entry. */
+export function useSessionProgress(learnerId: string, sessionId: string | null) {
+  return useQuery({
+    queryKey: sessionId
+      ? sessionKeys.progress(learnerId, sessionId)
+      : [...sessionKeys.all(learnerId), "progress", "none"],
+    queryFn: () => {
+      if (!sessionId) throw new Error("还没有会话");
+      return api.get<SessionProgressResponse>(`/sessions/${sessionId}/progress`);
+    },
+    enabled: sessionId !== null,
+    staleTime: 0,
   });
 }
 

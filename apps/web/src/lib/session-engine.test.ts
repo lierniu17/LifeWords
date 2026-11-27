@@ -1,91 +1,19 @@
 import { PHONE_CALL_SCENE_ID } from "@app/shared";
 import { describe, expect, it } from "vitest";
-import type { KeyValueStorage } from "./learner-id.ts";
 import { sessionReducer } from "./session-engine.ts";
-import { initialState, type SessionEngineState } from "./session-engine-types.ts";
-import { hydrateState, sessionLimitReached, toStoredProgress } from "./session-persistence.ts";
-import { type StoredProgress, saveProgress } from "./session-progress.ts";
 import {
-  candidateViews,
-  currentGroup,
-  currentWord,
-  groupProgress,
-  litWordsInGroup,
-  promptText,
-} from "./session-selectors.ts";
-
-const T0 = 1_000_000;
-let clock = T0;
-
-function tick(ms = 100): number {
-  clock += ms;
-  return clock;
-}
-
-function wordOf(state: SessionEngineState): string {
-  const word = currentWord(state);
-  if (!word) throw new Error("no current word");
-  return word;
-}
-
-function startTeaching(): SessionEngineState {
-  clock = T0;
-  let state = initialState(clock);
-  state = sessionReducer(state, {
-    type: "startSession",
-    sessionId: "session-1",
-    sceneId: PHONE_CALL_SCENE_ID,
-    now: clock,
-  });
-  state = sessionReducer(state, { type: "primingDone", now: tick() });
-  state = sessionReducer(state, { type: "startGroup", now: tick() });
-  return state;
-}
-
-function select(state: SessionEngineState, word: string, ms = 100): SessionEngineState {
-  return sessionReducer(state, { type: "select", word, now: tick(ms) });
-}
-
-function answerCorrect(state: SessionEngineState): SessionEngineState {
-  const answered = select(state, wordOf(state));
-  return sessionReducer(answered, { type: "feedbackDone", now: tick() });
-}
-
-function toTextPriority(state: SessionEngineState): SessionEngineState {
-  return sessionReducer(state, { type: "repeatDone", now: tick() });
-}
-
-function finishWord(state: SessionEngineState): SessionEngineState {
-  let next = state;
-  if (next.stage === "icon_guided") next = toTextPriority(next);
-  next = answerCorrect(next);
-  next = answerCorrect(next);
-  next = answerCorrect(next);
-  next = answerCorrect(next);
-  return next;
-}
-
-const GROUP_COUNTS: Record<number, number> = { 1: 3, 2: 4, 3: 4, 4: 4 };
-
-function finishGroup(state: SessionEngineState): SessionEngineState {
-  let next = state;
-  const count = GROUP_COUNTS[next.groupIndex] ?? 0;
-  for (let index = 0; index < count; index++) {
-    next = finishWord(next);
-    next = sessionReducer(next, { type: "continueAfterWord", now: tick() });
-  }
-  return next;
-}
-
-function memoryStorage(): KeyValueStorage {
-  const data = new Map<string, string>();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => {
-      data.set(key, value);
-    },
-  };
-}
+  answerCorrect,
+  finishGroup,
+  finishWord,
+  select,
+  startTeaching,
+  T0,
+  tick,
+  toTextPriority,
+  wordOf,
+} from "./session-engine-test-helpers.ts";
+import { initialState } from "./session-engine-types.ts";
+import { candidateViews, currentGroup, currentWord, litWordsInGroup } from "./session-selectors.ts";
 
 describe("session entry", () => {
   it("starts at the scene picker and moves priming -> group intro -> teaching", () => {
@@ -358,95 +286,3 @@ describe("group and session completion", () => {
     expect(state.phase).toBe("done");
   });
 });
-
-describe("SSE completion and resume", () => {
-  it("a done event moves the session to the summary and unions lit words", () => {
-    let state = toTextPriority(startTeaching());
-    const word = wordOf(state);
-    state = select(state, word);
-
-    state = sessionReducer(state, {
-      type: "event",
-      event: { id: "9", type: "done", at: tick(), lit_words: ["接"] },
-      now: clock,
-    });
-
-    expect(state.phase).toBe("summary");
-    expect(state.litWords).toContain(word);
-    expect(state.litWords).toContain("接");
-  });
-
-  it("AC-24: hydrate resumes at the start of the stored group, never mid-word", () => {
-    const storage = memoryStorage();
-    const stored: StoredProgress = {
-      learnerId: "learner-1",
-      sessionId: "session-1",
-      sceneId: PHONE_CALL_SCENE_ID,
-      groupIndex: 2,
-      wordIndex: 3,
-      stage: "real_interface",
-      phase: "teaching",
-      litWords: ["谁", "妈"],
-      strugglingWords: [],
-      endReason: null,
-      startedAt: T0,
-      updatedAt: T0 + 5000,
-    };
-    saveProgress(storage, stored);
-
-    const hydrated = hydrateState(storage, "learner-1", T0 + 6000);
-    expect(hydrated.phase).toBe("resume");
-    expect(hydrated.groupIndex).toBe(2);
-    expect(hydrated.wordIndex).toBe(0);
-    expect(hydrated.stage).toBe("icon_guided");
-
-    const resumed = sessionReducer(hydrated, {
-      type: "resume",
-      groupIndex: hydrated.groupIndex,
-      now: tick(),
-    });
-    expect(resumed.phase).toBe("group_intro");
-    expect(resumed.groupIndex).toBe(2);
-  });
-
-  it("hydrate restores a summary after a refresh instead of restarting teaching", () => {
-    const storage = memoryStorage();
-    saveProgress(storage, {
-      ...toStoredProgress(makeSummaryState(), "learner-1", T0 + 1000),
-      phase: "summary",
-    });
-
-    const hydrated = hydrateState(storage, "learner-1", T0 + 2000);
-    expect(hydrated.phase).toBe("summary");
-    expect(hydrated.summaryStep).toBe("grid");
-  });
-
-  it("AC-22: the 20-minute cap is decided by the shared rate-limit table", () => {
-    expect(sessionLimitReached(T0, T0 + 20 * 60_000 - 1)).toBe(false);
-    expect(sessionLimitReached(T0, T0 + 20 * 60_000)).toBe(true);
-    expect(sessionLimitReached(null, T0)).toBe(false);
-  });
-});
-
-describe("progress and prompts", () => {
-  it("moves the progress bar within a group without ever leaving 0..1", () => {
-    const state = startTeaching();
-    expect(groupProgress(state)).toBeGreaterThanOrEqual(0);
-    expect(groupProgress(state)).toBeLessThan(1);
-    expect(groupProgress(finishWord(state))).toBeLessThan(1);
-  });
-
-  it("uses the stage prompt from the shared teaching unit", () => {
-    let state = toTextPriority(startTeaching());
-    expect(promptText(state)).toContain("选出来");
-
-    state = select(state, "错");
-    expect(promptText(state)).toContain("再念一遍");
-  });
-});
-
-function makeSummaryState(): SessionEngineState {
-  let state = startTeaching();
-  state = sessionReducer(state, { type: "fatigue", now: tick() });
-  return state;
-}

@@ -33,8 +33,8 @@ import {
   candidateViews,
   completedWord,
   currentWord,
+  displayPromptText,
   nextWordGlyph,
-  promptText,
 } from "../../../lib/session-selectors.ts";
 
 const WORD_ICONS: Record<string, ReactNode> = {
@@ -205,9 +205,7 @@ export function TeachingPanel(props: TeachingPanelProps) {
           word={word}
           icon={iconFor(word)}
           iconLabel={word}
-          prompt={
-            props.listening ? "正在听……说完我再念一遍。" : `这个字念${word}，跟我念：${word}。`
-          }
+          prompt={props.listening ? "正在听……说完我再念一遍。" : displayPromptText(state)}
         />
         {props.voiceError ? <Banner variant="degraded" message={props.voiceError} /> : null}
         <div className="flex flex-col items-center gap-xs">
@@ -228,7 +226,7 @@ export function TeachingPanel(props: TeachingPanelProps) {
   }
 
   const fallback = state.fallbackLevel;
-  const prompt = promptText(state);
+  const prompt = displayPromptText(state);
 
   return (
     <div className="flex flex-col gap-sm">

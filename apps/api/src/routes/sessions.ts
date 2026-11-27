@@ -17,13 +17,15 @@ import {
   RateLimitedResponseSchema,
   SessionSummarySchema,
 } from "../schemas/sessions.ts";
-import { eventsAfter } from "../services/session-event-service.ts";
 import {
-  currentProgress,
-  finishSession,
-  loadSession,
-  startSession,
-} from "../services/session-service.ts";
+  SessionProgressResponseSchema,
+  SessionTurnInputSchema,
+  SessionTurnResultSchema,
+} from "../schemas/turns.ts";
+import { eventsAfter } from "../services/session-event-service.ts";
+import { finishSession, loadSession, startSession } from "../services/session-service.ts";
+import { progressPoint, sessionProgress, submitTurn } from "../services/session-turn-service.ts";
+import type { VoiceAdapters } from "../voice/index.ts";
 
 const json = "application/json";
 const sse = "text/event-stream";
@@ -102,6 +104,45 @@ const endSessionRoute = createRoute({
   },
 });
 
+const turnRoute = createRoute({
+  method: "post",
+  path: "/sessions/{sessionId}/turn",
+  tags: ["Sessions"],
+  summary: "一个教学轮次",
+  description:
+    "音频或点选进入同一判定路径：STT（语音时）→ record_mastery_evidence（仅能力验证）→ advance_stage（仅通过验证/兜底耗尽时）→ 追加 SSE 工具与状态事件。低置信、STT 失败与跟读不写证据。",
+  request: {
+    params: SessionParamsSchema,
+    body: { content: { [json]: { schema: SessionTurnInputSchema } } },
+  },
+  responses: {
+    200: {
+      content: { [json]: { schema: SessionTurnResultSchema } },
+      description: "轮次结果",
+    },
+    400: { content: { [json]: { schema: ApiErrorSchema } }, description: "当前阶段不接受该轮次" },
+    403: { content: { [json]: { schema: ApiErrorSchema } }, description: "会话不属于该学习者" },
+    404: { content: { [json]: { schema: ApiErrorSchema } }, description: "会话不存在" },
+  },
+});
+
+const progressRoute = createRoute({
+  method: "get",
+  path: "/sessions/{sessionId}/progress",
+  tags: ["Sessions"],
+  summary: "会话恢复点",
+  description:
+    "返回 scene_progress 的组边界（AC-24）与该会话已点亮的字。客户端刷新或重新进入时据此从当前字组开头恢复。",
+  request: { params: SessionParamsSchema },
+  responses: {
+    200: {
+      content: { [json]: { schema: SessionProgressResponseSchema } },
+      description: "恢复点",
+    },
+    404: { content: { [json]: { schema: ApiErrorSchema } }, description: "会话或进度不存在" },
+  },
+});
+
 function clientIp(c: Context): string | null {
   // Behind a trusted proxy this is the caller's address. In local dev it is
   // absent, and the IP dimension is simply skipped.
@@ -119,7 +160,7 @@ function parseAfter(value: string | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-export function createSessionRoutes(db: Db): OpenAPIHono {
+export function createSessionRoutes(db: Db, voice: VoiceAdapters): OpenAPIHono {
   const routes = new OpenAPIHono();
 
   routes.openapi(createSessionRoute, async (c) => {
@@ -151,6 +192,7 @@ export function createSessionRoutes(db: Db): OpenAPIHono {
         scene_id: result.session.scene_id,
         status: result.session.status,
         last_event_id: result.lastEventId,
+        progress: progressPoint(result.progress),
       },
       201,
     );
@@ -220,24 +262,25 @@ export function createSessionRoutes(db: Db): OpenAPIHono {
     return c.json(result.summary, 200);
   });
 
-  return routes;
-}
+  routes.openapi(turnRoute, async (c) => {
+    const { sessionId } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const result = await submitTurn({ db, voice }, sessionId, body);
 
-/**
- * Resume header for batch 4 / BOT-4: the stored group boundary, never a
- * mid-word position (AC-24). Exposed as a small helper rather than an endpoint
- * so the UI can ask through the established session.
- */
-export async function resumePoint(
-  db: Db,
-  learnerId: string,
-  sceneId: string,
-): Promise<{ group_index: number; word_index: number; stage: string } | null> {
-  const progress = await currentProgress(db, learnerId, sceneId);
-  if (!progress) return null;
-  return {
-    group_index: progress.group_index,
-    word_index: progress.word_index,
-    stage: progress.stage,
-  };
+    if (!result.ok) {
+      if (result.reason === "not_found") return c.json({ error: result.message }, 404);
+      if (result.reason === "forbidden") return c.json({ error: result.message }, 403);
+      return c.json({ error: result.message }, 400);
+    }
+    return c.json(result.value, 200);
+  });
+
+  routes.openapi(progressRoute, async (c) => {
+    const { sessionId } = c.req.valid("param");
+    const progress = await sessionProgress(db, sessionId);
+    if (!progress) return c.json({ error: "会话或进度不存在" }, 404);
+    return c.json(progress, 200);
+  });
+
+  return routes;
 }

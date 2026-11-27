@@ -6,9 +6,10 @@
 
 import type { Dispatch } from "react";
 import { useEffect, useRef, useState } from "react";
+import { type SessionTurnInput, useSubmitTurn } from "../../../api/sessions.ts";
 import type { SessionAction, SessionEngineState } from "../../../lib/session-engine-types.ts";
 import { sessionLimitReached } from "../../../lib/session-persistence.ts";
-import { currentWord, promptText } from "../../../lib/session-selectors.ts";
+import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
@@ -26,8 +27,34 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // for its own line even if the previous one had finished.
   const [primingDoneFor, setPrimingDoneFor] = useState<string | null>(null);
   const primingReady = state.sessionId !== null && primingDoneFor === state.sessionId;
+  const [syncError, setSyncError] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const turn = useSubmitTurn(learnerId, state.sessionId);
+  const busyRef = useRef(false);
+
+  // The local reducer stays the instant UI; the same turn is persisted first so
+  // evidence and scene_progress are never behind what the learner sees. A
+  // failed write is recoverable: keep the screen, say so, let them retry.
+  const submit = (input: SessionTurnInput, after: () => void): void => {
+    if (!stateRef.current.sessionId) {
+      after();
+      return;
+    }
+    if (busyRef.current) return;
+    busyRef.current = true;
+    turn.mutate(input, {
+      onSuccess: () => {
+        busyRef.current = false;
+        setSyncError(null);
+        after();
+      },
+      onError: () => {
+        busyRef.current = false;
+        setSyncError("进度没记上，稍后再试。");
+      },
+    });
+  };
 
   // AC-UI-7: every state change that matters gets a spoken equivalent, not just
   // a colour. The same scripted-speech path is used for prompts, feedback, the
@@ -52,7 +79,9 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     if (state.view === "word_complete") return `${word}，学完了。`;
     if (state.view === "struggling") return "这个字不好认，我们过几天再回来看看它。";
     if (state.view === "confirm") return `我听到的是${state.lastTranscript ?? ""}，对吗？`;
-    return promptText(state);
+    // The spoken line carries the target word; the visible prompt deliberately
+    // does not (AC-10). These are two different strings on purpose.
+    return spokenPromptText(state);
   })();
 
   const speech = useScriptedSpeech(audioText, {
@@ -89,6 +118,8 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     sessionId: state.sessionId,
     context: state.stage === "icon_guided" ? "repeat" : "verify",
     fallbackTranscript: currentWord(state) ?? "",
+    fallbackLevel: state.fallbackLevel,
+    promptStartedAt: state.promptAt,
     onResult: (result) => {
       dispatch({
         type: "voiceAnswer",
@@ -99,19 +130,51 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  const currentLatency = (): number => Math.max(0, Date.now() - state.promptAt);
+
   return (
     <SessionStage
       state={state}
       primingReady={primingReady}
       listening={voice.listening}
-      voiceError={voice.error}
+      voiceError={voice.error ?? syncError}
       audioPlaying={speech.playing && (state.phase === "priming" || state.phase === "teaching")}
       onStartPriming={() => dispatch({ type: "primingDone", now: Date.now() })}
-      onStartGroup={() => dispatch({ type: "startGroup", now: Date.now() })}
+      onStartGroup={() =>
+        submit({ mode: "start", group_index: state.groupIndex, word_index: 0 }, () =>
+          dispatch({ type: "startGroup", now: Date.now() }),
+        )
+      }
       onRepeatToggle={voice.toggle}
-      onRepeatConfirmed={() => dispatch({ type: "repeatDone", now: Date.now() })}
-      onSelect={(word) => dispatch({ type: "select", word, now: Date.now() })}
-      onVoiceConfirm={(accepted) => dispatch({ type: "confirmAnswer", accepted, now: Date.now() })}
+      onRepeatConfirmed={() =>
+        submit({ mode: "repeat_end", learner_confirmed: true }, () =>
+          dispatch({ type: "repeatDone", now: Date.now() }),
+        )
+      }
+      onSelect={(word) =>
+        submit(
+          {
+            mode: "tap",
+            context: "verify",
+            selected_word: word,
+            response_latency_ms: currentLatency(),
+            fallback_level: state.fallbackLevel,
+          },
+          () => dispatch({ type: "select", word, now: Date.now() }),
+        )
+      }
+      onVoiceConfirm={(accepted) =>
+        submit(
+          {
+            mode: "tap",
+            context: "verify",
+            selected_word: accepted ? (currentWord(state) ?? "") : "不是",
+            response_latency_ms: currentLatency(),
+            fallback_level: state.fallbackLevel,
+          },
+          () => dispatch({ type: "confirmAnswer", accepted, now: Date.now() }),
+        )
+      }
       onContinueAfterWord={() => dispatch({ type: "continueAfterWord", now: Date.now() })}
       onContinueAfterStruggling={() =>
         dispatch({ type: "continueAfterStruggling", now: Date.now() })

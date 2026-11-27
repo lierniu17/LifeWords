@@ -2,18 +2,16 @@
 //
 // One microphone control, two implementations:
 //
-//   * dev/E2E (URL `?voiceStub=…`, never in a production build): a fixed
-//     transcript, so BOT cases can drive the *real* mic button end to end while
-//     the provider and the Bridge turn endpoint are still undecided;
-//   * otherwise: capture the microphone and post the audio. The Bridge's
-//     service layer exists, but its HTTP route does not yet — a 404 surfaces as
-//     a recoverable "use the options instead" message, never a white screen.
+//   * dev/E2E (URL `?voiceStub=…`, never a production build): a fixed
+//     transcript, so the real mic button can be driven without a provider;
+//   * otherwise: capture and post the audio to the Bridge turn endpoint, which
+//     transcribes it, records the judged attempt and advances the stored stage.
 //
 // The UI never gets a "skip voice" developer panel: both paths go through the
 // same button and the same onResult callback.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useVoiceTurn, type VoiceTurnResponse } from "../../../api/sessions.ts";
+import { type SessionTurnResponse, useVoiceTurn, type VoiceResult } from "../../../api/sessions.ts";
 import { type Recording, startRecording } from "../../../voice/capture.ts";
 import type { DevVoiceScript } from "../../../voice/dev-stub.ts";
 
@@ -25,7 +23,11 @@ export interface UseVoiceInputOptions {
   context: VoiceContext;
   /** Returned by `?voiceStub=1`; e.g. the target word or "打电话". */
   fallbackTranscript: string;
-  onResult: (result: VoiceTurnResponse) => void;
+  /** The rung active when the learner started speaking (evidence field). */
+  fallbackLevel?: 0 | 1 | 2 | 3;
+  /** Epoch ms when the question appeared, for response latency. */
+  promptStartedAt?: number;
+  onResult: (result: VoiceResult) => void;
 }
 
 export interface VoiceInput {
@@ -70,8 +72,8 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     }
   }, []);
 
-  const finish = useCallback(
-    (result: VoiceTurnResponse) => {
+  const deliver = useCallback(
+    (result: VoiceResult) => {
       clearTimer();
       stubRef.current = null;
       if (!mountedRef.current) return;
@@ -79,6 +81,24 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       onResultRef.current(result);
     },
     [clearTimer],
+  );
+
+  const finishResponse = useCallback(
+    (response: SessionTurnResponse) => {
+      if (response.kind === "paused") {
+        clearTimer();
+        stubRef.current = null;
+        if (!mountedRef.current) return;
+        setListening(false);
+        setError(response.message ?? "语音服务有点慢，进度还在。");
+        return;
+      }
+      deliver({
+        transcript: response.transcript ?? "",
+        confidence: response.confidence ?? 0,
+      });
+    },
+    [clearTimer, deliver],
   );
 
   const fail = useCallback(() => {
@@ -96,19 +116,28 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       fail();
       return;
     }
+    if (context === "scene_select") {
+      // Scene selection happens before a session exists; the turn endpoint is
+      // session-scoped. The dev stub is the only path there for now.
+      fail();
+      return;
+    }
     try {
       const audio = await recording.stop();
       const result = await voiceTurn.mutateAsync({
         audio_base64: audio.base64,
         mime_type: audio.mimeType,
         context,
-        target: context === "verify" ? fallbackTranscript : undefined,
+        response_latency_ms: options.promptStartedAt
+          ? Math.max(0, Date.now() - options.promptStartedAt)
+          : 0,
+        fallback_level: options.fallbackLevel,
       });
-      finish(result);
+      finishResponse(result);
     } catch {
       fail();
     }
-  }, [context, fail, fallbackTranscript, finish, voiceTurn]);
+  }, [context, fail, finishResponse, options.fallbackLevel, options.promptStartedAt, voiceTurn]);
 
   const toggle = useCallback(async () => {
     if (listening) {
@@ -116,7 +145,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       if (stub) {
         recordingRef.current?.cancel();
         recordingRef.current = null;
-        finish(stub);
+        deliver(stub);
         return;
       }
       await stopRecording();
@@ -139,7 +168,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       timerRef.current = setTimeout(() => {
         recordingRef.current?.cancel();
         recordingRef.current = null;
-        finish(stub);
+        deliver(stub);
       }, DEV_STUB_LISTEN_MS);
       return;
     }
@@ -154,7 +183,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     } catch {
       fail();
     }
-  }, [fallbackTranscript, fail, finish, listening, sessionId, stopRecording]);
+  }, [deliver, fallbackTranscript, fail, listening, sessionId, stopRecording]);
 
   useEffect(() => {
     mountedRef.current = true;

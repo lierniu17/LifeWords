@@ -65,7 +65,19 @@ export interface SessionEngineState {
 }
 
 export type SessionAction =
-  | { type: "startSession"; sessionId: string; sceneId: string; now: number }
+  | {
+      type: "startSession";
+      sessionId: string;
+      sceneId: string;
+      now: number;
+      resumeGroup?: GroupIndex;
+    }
+  | {
+      type: "reconcileProgress";
+      groupIndex: GroupIndex;
+      litWords?: string[];
+      strugglingWords?: string[];
+    }
   | { type: "primingDone"; now: number }
   | { type: "startGroup"; now: number }
   | { type: "repeatDone"; now: number }

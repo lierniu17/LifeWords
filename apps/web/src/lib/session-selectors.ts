@@ -70,14 +70,32 @@ export function candidateViews(state: SessionEngineState): CandidateView[] {
   return set.options.map((option) => ({ word: option.word, correct: option.word === target }));
 }
 
-export function promptText(state: SessionEngineState): string {
-  const target = currentWord(state) ?? "";
+/**
+ * The visible question line.
+ *
+ * AC-10: on the verification stages the target glyph must NEVER be written on
+ * screen. The learner has to hold the sound and pick its shape; if the prompt
+ * spelled the answer out, a reader could match shapes and a non-reader could
+ * pattern-match the prompt instead of listening.
+ */
+export function displayPromptText(state: SessionEngineState): string {
   if (state.fallbackLevel === 1) return "没关系，我再念一遍，慢慢看。";
   if (state.fallbackLevel === 2) return "只剩两个了，慢慢看。";
   if (state.fallbackLevel === 3) return "看看图标，再认一认这个字。";
-  if (state.stage === "text_priority") return `听好，把「${target}」选出来。`;
-  if (state.stage === "real_interface") return `在真的手机界面上，找到「${target}」。`;
-  return `看这个图标，这就是「${target}」字。跟我念：${target}。`;
+  if (state.stage === "text_priority") return "听一听，是哪一个。";
+  if (state.stage === "real_interface") return "在真的手机界面上，找一找它。";
+  return "看这个图标，跟我念。";
+}
+
+/**
+ * The line the speaker says. It comes from the shared teaching unit, so it DOES
+ * contain the target word — that is the only channel the target is allowed to
+ * arrive on during verification.
+ */
+export function spokenPromptText(state: SessionEngineState): string {
+  const unit = currentUnit(state);
+  const script = unit?.agent_script.map((segment) => segment.text).join(" ") ?? "";
+  return script.length > 0 ? script : displayPromptText(state);
 }
 
 export function recapWord(state: SessionEngineState): string {

@@ -201,14 +201,48 @@ export function sessionReducer(
   action: SessionAction,
 ): SessionEngineState {
   switch (action.type) {
-    case "startSession":
-      return {
+    case "startSession": {
+      const started: SessionEngineState = {
         ...initialState(action.now),
-        phase: "priming",
         sceneId: action.sceneId,
         sessionId: action.sessionId,
         startedAt: action.now,
       };
+      // AC-24: a learner with a stored group boundary skips the priming sheet
+      // and lands on the resume card at that group's start.
+      if (action.resumeGroup) {
+        return {
+          ...started,
+          phase: "resume",
+          groupIndex: action.resumeGroup,
+          wordIndex: 0,
+          stage: "icon_guided",
+        };
+      }
+      return { ...started, phase: "priming" };
+    }
+
+    case "reconcileProgress": {
+      if (state.phase !== "resume") return state;
+      const litWords = action.litWords
+        ? [...state.litWords, ...action.litWords.filter((word) => !state.litWords.includes(word))]
+        : state.litWords;
+      const strugglingWords = action.strugglingWords
+        ? [
+            ...state.strugglingWords,
+            ...action.strugglingWords.filter((word) => !state.strugglingWords.includes(word)),
+          ]
+        : state.strugglingWords;
+      return {
+        ...state,
+        phase: "resume",
+        groupIndex: action.groupIndex,
+        wordIndex: 0,
+        stage: "icon_guided",
+        litWords,
+        strugglingWords,
+      };
+    }
 
     case "primingDone":
       if (state.phase !== "priming") return state;

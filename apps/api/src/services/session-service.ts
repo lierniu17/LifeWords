@@ -23,6 +23,7 @@ import { listEvidenceBySession } from "../repositories/mastery-evidence-reposito
 import {
   ensureSceneProgress,
   findSceneProgress,
+  type SceneProgressRecord,
 } from "../repositories/scene-progress-repository.ts";
 import {
   createSession,
@@ -48,6 +49,8 @@ export type CreateSessionResult =
       ok: true;
       session: SessionRecord;
       lastEventId: number;
+      /** The stored group boundary, returned so the client can resume (AC-24). */
+      progress: SceneProgressRecord;
     }
   | { ok: false; reason: "unknown_scene" }
   | {
@@ -94,7 +97,7 @@ export async function startSession(
 
   const firstWord = wordAt({ groupIndex: 1, wordIndex: 0 });
   if (!firstWord) throw new Error("phase-1 content has no first word");
-  await ensureSceneProgress(db, {
+  const progress = await ensureSceneProgress(db, {
     learnerId: input.learnerId,
     sceneId: input.sceneId,
     groupIndex: 1,
@@ -102,8 +105,10 @@ export async function startSession(
     currentWord: firstWord.word,
     stage: "scene_priming",
   });
-  // If this learner already had progress (returning device), keep it; AC-24
-  // restores from the stored group boundary rather than restarting.
+  // If this learner already had progress (returning device), ensureSceneProgress
+  // keeps it; AC-24 restores from the stored group boundary rather than
+  // restarting. The record is returned with the session so the client does not
+  // need a second request before it can show the resume card.
 
   const priming = buildScenePrimingUnit(input.sceneId);
   const at = now.getTime();
@@ -129,6 +134,7 @@ export async function startSession(
     ok: true,
     session,
     lastEventId: lastEvent ? Number(lastEvent.id) : 0,
+    progress,
   };
 }
 
