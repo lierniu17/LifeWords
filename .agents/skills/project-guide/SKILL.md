@@ -3,10 +3,11 @@ name: project-guide
 description: 本模板的入口文档 —— 它是什么、技术栈、目录结构、AI Native 研发流程怎么跑、怎么基于它起一个新项目。第一次接触这个仓库时先读它；需要架构细节转 architecture.md，需要流程细节转 ai-native-workflow.md。
 ---
 
-# AI Native Fullstack Template
+# LifeWords 项目指南
 
-一个**可移植**的全栈模板：既定义代码怎么组织，也定义**人和 AI 协作的研发流程**怎么跑。
-示例功能是一个完整的 TodoList CRUD（真实数据库，不是 mock）。
+面向成年文盲的语音优先识字产品。本仓库当前实现一期「接听来电」场景的后端四层、跨端教学契约、SSE 会话流、限流与语音适配桩；前端组件从批次 3 开始。
+
+研发流程仍然沿用 AI Native 的那一套：分层约束 + skill 流水线。
 
 ## 这个模板解决什么问题
 
@@ -30,9 +31,9 @@ description: 本模板的入口文档 —— 它是什么、技术栈、目录�
 | 组件开发 | Storybook 10.5 + `@storybook/tanstack-react` |
 | 组件测试 | `play()` + `@storybook/addon-vitest`（真实浏览器）+ `addon-a11y` |
 | AI 接入 | `@storybook/addon-mcp`（preview 状态，取舍见 ADR 0001） |
-| 后端 | Cloudflare Workers + Hono + Zod + Drizzle ORM + D1（四层分层） |
+| 后端 | Node.js 22 + Hono + Zod + Drizzle ORM + PostgreSQL 16（四层分层） |
 | API 文档 | OpenAPI 3.1 自动生成 + Scalar 交互式控制台（`/docs`） |
-| 测试 | Vitest 4 · `@cloudflare/vitest-pool-workers`（真实 D1） |
+| 测试 | Vitest 4 · Node + 一次性 PostgreSQL（每次测试运行建库、跑迁移、结束即删） |
 
 选型理由与已核实的版本约束（例如 TanStack 适配器要求 Vite ≥ 7、`@storybook/test`
 已废弃需改用 `storybook/test`）写在 [architecture.md](./architecture.md)。
@@ -42,7 +43,7 @@ description: 本模板的入口文档 —— 它是什么、技术栈、目录�
 ```
 ├── apps/
 │   ├── web/          前端 SPA（组件三层 + 页面/模块 + 对接层）
-│   └── api/          Worker + D1（后端四层，同时托管构建后的 SPA）
+│   └── api/          Node + PostgreSQL（后端四层；本机由 docker compose 提供数据库）
 ├── packages/
 │   └── shared/       跨端契约（前后端都需要才能进）
 ├── .agents/skills/   研发流程 skill（见下）—— 真身在这里
@@ -61,11 +62,11 @@ description: 本模板的入口文档 —— 它是什么、技术栈、目录�
 
 ```bash
 pnpm install
-pnpm --filter @app/api db:migrate:local   # 建本地 D1 表
+docker compose up -d postgres             # 本机唯一的持久库（ADR 0004：没有 stage）
+pnpm db:migrate:local                     # 应用 migrations/ 到本地 PostgreSQL
 
-pnpm dev:api      # 终端 1：Worker（:8787，API 文档在 /docs）
-pnpm dev          # 终端 2：前端（:5173，/api 代理到 8787）
-pnpm storybook    # 终端 3：Storybook（:6006，MCP 在 /mcp）
+pnpm dev          # API（:8787，文档 /docs）+ 前端（:5173，/api 代理到 8787）
+pnpm storybook    # 可选：Storybook（:6006）
 ```
 
 两套"文档即契约"的门面，前后端各一个，且各自都有上游的真源：
@@ -79,10 +80,9 @@ pnpm storybook    # 终端 3：Storybook（:6006，MCP 在 /mcp）
 `DESIGN.md` 由 `design-system` skill 产出与维护，是**视觉与组件清单的唯一真源** ——
 Tailwind 的 `@theme` 由它生成，不要两头各写一份。
 
-> 本模板**自带一份示例 `DESIGN.md`**（Phosphor：终端原生的暗色语言，等宽字体承载数据）。
-> 它的每个颜色槽有亮/暗两份取值，`pnpm tokens` 生成 `@theme` 与 `:root` / `:root.dark`
-> 两段，`pnpm tokens:check` 查漂移（已挂进 `test:all`）。起新项目时跑一次
-> `design-system` 重新定稿，再 `pnpm tokens` 同步。没有该文件时这两条命令会跳过。
+> 本项目 `DESIGN.md` 是视觉与组件清单的唯一真源（V1 大字高对比打底 + V2 暖调，只有亮色）。
+> `pnpm tokens` 从它生成 `@theme`，`pnpm tokens:check` 查漂移（已挂进 `test:all`）。
+> 视觉稿与线框图在 `design-refs/`，`docs/design/` 保留三版探索。
 
 验证一切正常：
 
@@ -114,10 +114,9 @@ pnpm test:all     # lint + tokens + typecheck + 单元/API + story + 主流程�
 `pnpm e2e:boot` 起真实本地栈并停在前台（一次性数据库，Ctrl-C 即删），供人或 agent 用
 chrome-devtools 探查；多个栈并行用 `E2E_SLOT=<n>` 错开端口。
 
-部署与上线后运维：`pnpm deploy:staging` / `pnpm deploy:production`（各读自己的
-wrangler 配置，**永远不部署 `wrangler.jsonc`**），`pnpm logs:production` 看实时日志、
-`pnpm versions:production` 看版本、`pnpm rollback:production` 回滚 ——
-见 [deployment.md](./deployment.md) 与 [operations.md](./operations.md)。
+一期不部署云端（spec「不在范围内」）：只有本机 docker compose + Node 进程。
+部署与运维的边界见 [deployment.md](./deployment.md) 与 [operations.md](./operations.md)。
+评测脚本：`pnpm eval:scene phone-call`，输出每条用例的工具轨迹断言；pass^k 待真实语音链路。
 
 ## AI Native 研发流程
 
@@ -158,11 +157,8 @@ spec 里定下的「涉及层与路径」决定（纯后端需求整段跳过设
 
 ## 基于本模板起一个新项目
 
-照着仓库根目录的 [INSTANTIATE.md](../../../INSTANTIATE.md) 走。它列清了：
-必须改的身份字符串、必须删的示例代码、**必须原样保留的骨架**，以及最容易漏掉的
-一步 —— 把 `project-guide` 自己的措辞也实例化成你的项目。
-
-最后一步会删掉那份清单，从此这个仓库与模板再无关系。
+本仓库已从模板实例化完毕（ADR 0001：Node + PostgreSQL 取代 Workers + D1）。
+新增功能请从 spec 与 `CONTEXT.md` 出发，按 `ai-native-workflow` 的批次边界开发。
 
 ## 相关文档
 
@@ -171,8 +167,8 @@ spec 里定下的「涉及层与路径」决定（纯后端需求整段跳过设
 - [backend-architecture.md](./backend-architecture.md) —— 后端四层与可执行契约
 - [code-standards.md](./code-standards.md) —— 注释准则、各层准入检查表、命名与无障碍约定
 - [testing.md](./testing.md) —— 五层测试的职责、命令与分界
-- [deployment.md](./deployment.md) —— 单 origin 架构、三份 wrangler 配置、常驻 worktree、首次部署与 secret
-- [operations.md](./operations.md) —— 上线后：观察清单、让 AI 查日志、修复还是回滚、三根恢复杠杆
+- [deployment.md](./deployment.md) —— 一期为何不部署云端：本机 docker + Node 进程的边界
+- [operations.md](./operations.md) —— 本地排障：健康检查、日志、数据库与一次性测试库
 - [gotchas.md](./gotchas.md) —— 踩坑日志：上游文档和实际不一致的地方，升级依赖前必读
 - [ai-native-workflow.md](./ai-native-workflow.md) —— skill 流水线的完整说明与使用方式
 - [../../../CONTEXT.md](../../../CONTEXT.md) —— 术语表

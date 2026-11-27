@@ -12,9 +12,9 @@
 
 | 用途 | 选型 | 版本 | 为什么是它 |
 | --- | --- | --- | --- |
-| 包管理 | pnpm workspace | 10.x | monorepo 里各包可用不同版本的同一依赖（前端吃 Vite 8，后端按 Cloudflare 的兼容矩阵走），互不绑架 |
+| 包管理 | pnpm workspace | 10.x | monorepo 里各包可用不同版本的同一依赖（前端吃 Vite 8，后端按 Node 22 的运行时约束走），互不绑架 |
 | 语言 | TypeScript | 5.9 | 刻意没上 7.x：那是有破坏性变更的大版本，生态尚未沉淀 |
-| 测试运行器 | Vitest | 4.1 | 一个运行器覆盖 node、浏览器、workerd 三种环境，配置与心智只有一套 |
+| 测试运行器 | Vitest | 4.1 | 一个运行器覆盖 node 与浏览器两种环境，配置与心智只有一套 |
 | Lint + 格式化 | Biome | 2.5 | 一个工具做完 eslint + prettier 两件事，没有两套配置要互相迁就；Rust 实现，全仓扫一遍 ~200ms，所以能放进 pre-commit 而不惹人烦 |
 | Git 钩子 | husky + lint-staged | 9 / 17 | pre-commit 只处理暂存文件，pre-push 跑 typecheck |
 
@@ -40,13 +40,13 @@
 
 | 用途 | 选型 | 版本 | 为什么是它 |
 | --- | --- | --- | --- |
-| 运行时 | Cloudflare Workers | — | 边缘部署；一个 origin 同时提供 SPA 与 API，因此两端都不需要 CORS 代码 |
-| Web 框架 | Hono | 4.13 | Workers 生态的事实标准，极轻量；app 本身就是 fetch handler，能直接丢进测试 |
+| 运行时 | Node.js | 22 | 本地 docker 起 PostgreSQL，API 以 `tsx` 直接跑；ADR 0004：不设 stage，只有本机持久库 |
+| Web 框架 | Hono + `@hono/node-server` | 4.13 | 极轻量，app 本身就是 fetch handler，能直接丢进 `app.request()` 测试 |
 | 契约与校验 | Zod + `@hono/zod-openapi` | 4.4 / 1.5 | 一份 schema 同时产出**校验、TS 类型、OpenAPI spec、交互式文档**，四者不可能不一致 |
 | API 文档 | Scalar | 0.11 | `/docs` 交互式控制台，是后端版的 Storybook |
-| 数据库 | Cloudflare D1 | — | SQLite 语义，与 Workers 同源 |
-| ORM | Drizzle | 0.45 | `db/schema.ts` 一份定义生成 migration **并**推导行类型；改列名是编译错，不是线上事故 |
-| 后端测试 | vitest-pool-workers | 0.21 | 测试跑在真实 workerd + 真实 D1 上，不是 mock |
+| 数据库 | PostgreSQL | 16 | 本机由 `docker compose` 编排；测试每次建一次性库，跑完即删 |
+| ORM | Drizzle（pg 方言） | 0.45 | `db/schema.ts` 一份定义生成 migration **并**推导行类型；改列名是编译错，不是线上事故 |
+| 后端测试 | Vitest + 真实 PostgreSQL | 4.1 | 测试连一次性 PostgreSQL，不是 mock；globalSetup 建库、跑真实 migrations、结束即删 |
 
 ### 端到端
 
@@ -90,11 +90,12 @@
 │       │   ├── repositories/     唯一访问数据库的地方
 │       │   ├── db/schema.ts      Drizzle 表定义（表结构的真源）
 │       │   └── schemas/          Zod 契约（校验+类型+文档同源）
+│       ├── voice/                STT/TTS/LLM 适配接口的桩与真实空壳
 │       ├── migrations/           由 db:generate 从 schema.ts 生成
-│       ├── test/                 真实 D1 测试 + 契约测试
-│       └── wrangler{,.staging,.production}.jsonc   本地/测试 · staging · production
-├── packages/shared/src/index.ts  跨端契约
-└── tests/e2e/                    boot.ts 起真实栈（一次性 D1）+ ⑤b 主流程回归用例
+│       └── test/                 一次性 PostgreSQL 上的服务层 + 路由/契约测试
+├── packages/shared/src/index.ts  跨端契约 + 教学判定纯函数
+├── tests/evals/                  15+ 条轨迹评测用例与 runner（pass^k 待真实链路）
+└── tests/e2e/                    boot.ts 起真实栈（一次性 PostgreSQL）+ ⑤b 主流程回归用例
 ```
 
 ## 三、前端架构
@@ -121,5 +122,5 @@ repositories 是唯一访问数据库的地方，`db/schema.ts` 是表结构的�
 
 ## 七、部署方案
 
-见 [deployment.md](./deployment.md) —— 单 origin 架构、三份 wrangler 配置、首次部署步骤、构建顺序；
-上线后的观察与回滚见 [operations.md](./operations.md)。
+一期不部署云端：没有域名、HTTPS、云端 PostgreSQL 或生产密钥管理（spec「不在范围内」）。
+本机运行方式与边界见 [deployment.md](./deployment.md)；排障见 [operations.md](./operations.md)。

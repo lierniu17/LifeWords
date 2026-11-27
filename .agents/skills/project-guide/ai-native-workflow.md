@@ -217,8 +217,8 @@ Engineer 在自己的上下文里按 spec 的「涉及层与路径」**选择性
 同一个上下文里看得见，不需要编排层去排。
 
 `tdd` 定义红→绿循环，并写明本仓库五层接缝各自的跑法与节奏（单元最快，
-story 交互约 30s 可当内循环，服务层与路由/契约跑真实 D1，e2e:bot 与主流程回归起全栈
-只在切片末尾跑）。
+story 交互约 30s 可当内循环，服务层与路由/契约跑真实 PostgreSQL，e2e:bot 与主流程回归
+起全栈只在切片末尾跑）。
 
 **硬规则**：如果 Engineer 发现已确认的接缝选错了，**停下来告诉用户** ——
 接缝变了意味着 spec 的验收标准要跟着改，这是回 review 阶段的信号，不是自行换一个接着写。
@@ -234,39 +234,23 @@ E2E_SLOT=<n> pnpm e2e:boot   # 一次性栈；agent 用 chrome-devtools 逐条�
 
 ### 发布
 
-分支流的关键约束（**这条最容易出事**）：
-
-```
-worktree/feature-xxx  →  develop  →  stage              （集成与环境验证，可混多任务）
-worktree/feature-xxx  ─────────────────────→  production（生产，单任务收敛）
-```
-
-长期分支三条：`develop`（主检出停在这里）、`stage`、`production`；后两条各有一个
-常驻 worktree（`worktree/stage`、`worktree/production`），发布命令只在里面跑。
-
-**绝不执行 `stage → production`，也不把 develop 合进 production。** 原因：`stage` 是**预演场**，允许同时装着多个尚未验收的
-任务。走 `stage → production` 会把别人未验收的改动一起带上生产；反过来某个任务要回退时，
-它已经和别人揉进同一个 merge commit 了。
-
-根因是：**验收的粒度是任务，而分支的粒度不是。** 所以 `production` 只收敛
-**单个已验收的 feature 分支**，每次一个 `--no-ff` merge —— 出事时一条
-`git revert -m 1` 就能整体撤掉这一个功能。合 production 前先跑：
+一期**不设 stage、不部署云端**（ADR 0004）。分支只有一个长期基线 `main`，
+功能在 `worktree/feature-<name>` 里开发，合回 `main` 后本机验证：
 
 ```bash
-git log --oneline production..stage      # 确认自己没多带东西
+docker compose up -d postgres
+pnpm db:migrate:local
+pnpm test:all
+pnpm eval:scene phone-call
 ```
 
-feature 分支和它的 worktree **要留到发布之后再删** —— production 要从它合并。
+没有云端 staging 环境，也没有 `deploy:*` / `rollback:*` 命令。宿主、域名、HTTPS 与
+生产密钥管理属于后续期次，见 spec「不在范围内」。
 
-合并默认在本地做；仓库配了 remote 的话，每次合并后 push 对应分支。
-发布命令与首次部署见 [deployment.md](./deployment.md)。
+### 合并之后：本机验证
 
-### 发布之后：观察与恢复
-
-发布不是终点。[operations.md](./operations.md) 是发布后的 runbook：15 分钟观察清单
-（`/api/health`、`wrangler tail --status error`、关键流程）、怎么让 AI 查线上日志、
-修复还是回滚的判断，以及三根恢复杠杆（`wrangler rollback` 回代码 → `git revert`
-让分支跟上 → D1 Time Travel 回数据）。**回滚、恢复、生产发布是对外动作：agent 提议，人批准。**
+没有线上环境可观察。合并后在本机重跑 `pnpm test:all` 与 `pnpm eval:scene phone-call`；
+排障入口与数据库边界见 [operations.md](./operations.md)。
 
 ## 为什么画布是必选项
 

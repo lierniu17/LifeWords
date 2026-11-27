@@ -40,18 +40,14 @@
 - **Vitest 4 的 `browser.provider` 收工厂函数**，不再收字符串：
   `provider: playwright()`，从 `@vitest/browser-playwright` 导入。
 
-## Cloudflare Workers
+## Node + PostgreSQL
 
-- **`wrangler types` 已取代 `@cloudflare/workers-types`**，它从 `wrangler.jsonc` 生成
-  全局 `Env` 和运行时类型。不要手写 `Env` 接口 —— 改了 binding 就会不同步。
-  本模板把 `wrangler types` 挂进了 `typecheck` 前置，避免类型陈旧。
-- **`@cloudflare/vitest-pool-workers` 0.21 换了 API**：`defineWorkersConfig` 和
-  `./config` 子路径都没了，改成 Vite 插件 `cloudflareTest()`；`singleWorker` 选项移除；
-  `ProvidedEnv` 接口也没了，测试专用 binding 要增广 `Cloudflare.Env` 命名空间。
-  网上和第三方博客里大量仍在用 `defineWorkersConfig` 的例子，全部失效。
-- **`compatibility_date` 升到 2026-08-04 及以后时，必须删掉 `nodejs_compat`** ——
-  那之后它成了冗余项，workerd 会直接拒绝启动。本模板停在 `2026-08-01`，所以仍保留该 flag；
-  哪天你调这个日期，记得同时删 flag（`wrangler.jsonc` 里那一行上方也写了提醒）。
+- **`tsx watch` 重启会留下旧的 PostgreSQL 连接。** 每个进程必须显式 `pool.end()`
+  （`src/index.ts` 的 SIGINT/SIGTERM 处理），否则反复改代码后 PostgreSQL 会拒绝新连接。
+- **测试库必须一次性。** `test/global-setup.ts` 建库并跑真实 migrations，`teardown` 删库；
+  测试文件绝不能指向 `pnpm dev` 的持久库，因为 `POST /api/test/reset` 会清空所有表。
+- **迁移用 `drizzle-kit generate` + `drizzle-kit migrate`**，不要用 `push`：测试与 E2E
+  读取 `migrations/`，push 会让两边的表结构悄悄分叉。
 
 ## Hono + Zod + OpenAPI
 
@@ -67,37 +63,31 @@
 - **Scalar 的导出名是 `Scalar`**；旧例子里的 `apiReference` 已标记 `@deprecated`。
 - **Hono 取 ≥ 4.12.34**：该版本修了两个安全问题（`hono/jsx` 的 `memo()` 在 SSR 时
   跨请求泄漏输出、`hono/cors` 的 ReDoS）。本模板锁 `^4.13.1`。
-- **Hono app 本身就是 fetch handler**，所以 `app.fetch(request, env)` 直接能在
-  Workers vitest pool 里跑，不需要额外适配。
+- **Hono app 本身就是 fetch handler**，所以 `app.request("/api/...")` 直接能在 node
+  vitest 里跑，不需要真的监听端口。
 
 ## Drizzle
 
-- **Drizzle 只负责生成 migration，wrangler 负责应用。** 不用 `drizzle-kit push` ——
-  保持 wrangler 是唯一的应用者，测试与 E2E 里读 `migrations/` 的路径才不用改。
+- **`drizzle-kit migrate` 应用 migrations/**（pg 方言）。不用 `push` —— 测试与 E2E
+  读 `migrations/`，push 会让两边的表结构悄悄分叉。
 - **`migrations/meta/`（快照 + journal）必须入库**，drizzle-kit 靠它算出下一次的 diff。
   把它 gitignore 掉，下次 `db:generate` 会重新生成全量建表。
+- **`timestamp(..., { withTimezone: true })`**：跨端契约是 epoch 毫秒，repository 在边界
+  做 `Date ↔ number`；SQL 侧保留 timestamptz 才能正确比较与索引。
 
 ## 本地开发与 E2E
 
 - **Vite 默认绑到 `localhost`，在这台机器上解析为 IPv6 `::1`。** 而就绪探测和
   Playwright 的 baseURL 用的是 `127.0.0.1` —— 结果是服务起来了、但所有请求被拒，
   表现为 boot 静默挂住。`tests/e2e/boot.ts` 里显式 `--host 127.0.0.1`。
-- **走公开 API 逐个删待办清不掉活动流**（那是设计如此，它是历史），于是活动流跨 spec
-  累积，断言开始命中多个元素。所以有 `POST /api/test/reset`。
+- **走公开 API 清不掉只追加的证据与会话摘要**（那是设计如此，它们是历史），跨 spec
+  累积后断言会命中多条记录。所以有 `POST /api/test/reset`，它 TRUNCATE 所有表。
 
 ## 主题与 FOUC
 
-- **主题类必须由一段「阻塞式内联 classic script」在首帧前写好。** `.dark` class 策略
-  （见 [ADR 0002](../../../docs/adr/0002-dark-mode-class-strategy.md)）把主题交给 JS 决定，
-  于是首屏有个窗口期：DOM 已经画了、脚本还没跑，用户会看到一闪的错误主题。
-- **这段脚本不能是 `type="module"`。** module 隐含 `defer`，一定在首次绘制之后执行 ——
-  加了等于没加，而且症状一模一样（只是闪的时间短一点），很容易误判为「已经修好了」。
-  必须是 `<head>` 里的普通内联 `<script>`。
-- **Vite 不会动 `<head>` 里的内联 classic script**（不会把它搬走、也不会转成 module），
-  所以直接写在 `index.html` 里就是可靠的。
-- **代价：`app-theme` 这个 localStorage key 在 `index.html` 与 `theme.ts` 里各写了一份。**
-  想 import 共享常量就得让脚本变成 module，而那正是上一条禁止的。两处硬编码是这个
-  策略的固有成本，改 key 名时要同时改两处。
+- **LifeWords 只有亮色一套，没有暗色模式。** 因此不需要首帧前写入 `.dark` 的内联脚本，
+  也不需要主题切换的 localStorage 键；`DESIGN.md` 与 `pnpm tokens:check` 只维护一套 token。
+  组件库里的 `ThemeSwitch` 是模板遗留，业务页不应使用。
 - **Storybook 需要等价处理**：它有自己的 `preview-head.html` / decorator 入口，
   不共享 `index.html`。
 

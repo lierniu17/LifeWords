@@ -37,23 +37,22 @@ apps/web/src/
 │   │       ├── Button.stories.tsx      Storybook 文档 + play() 测试
 │   │       ├── tools.ts                （可选）纯工具
 │   │       └── …                       超过 500 行会被 lint 拦下，拆到多个文件
-│   ├── composites/  EmptyState · ErrorBanner · InlineCreateForm
-│   └── business/    TodoItem · TodoStats · TodoFilterBar
+│   ├── composites/  EmptyState · ErrorBanner · InlineCreateForm · Toast
+│   └── business/    （批次 3 起：TargetWordCard · CandidateGrid · LitWordCard）
 ├── pages/
-│   ├── todo-dashboard/                 多模块页面
+│   ├── session/                        会话页（多数据源）
 │   │   ├── index.tsx                   布局：拼装各模块的对接层
-│   │   ├── index.stories.tsx           整页预览（mock，见下方取舍）
-│   │   ├── stats-panel/
-│   │   │   ├── StatsPanel.tsx          展示，靠 props
-│   │   │   ├── StatsPanel.stories.tsx  只 mock 数据，不接 api
+│   │   ├── event-stream/               模块：SSE 事件流
+│   │   │   ├── EventStream.tsx         展示，靠 props
+│   │   │   ├── EventStream.stories.tsx 只 mock 数据，不接 api
 │   │   │   └── index.tsx               本模块的对接层，调 api
-│   │   ├── todo-list/                  同上
-│   │   └── activity-feed/              同上（用的是另一个接口）
-│   └── about/                          单模块页面：不拆模块目录
-│       ├── AboutPage.tsx
+│   │   ├── progress-panel/             模块：当前组/阶段
+│   │   └── review-cards/               模块：组末与结束的点亮卡
+│   └── scene-select/                   单模块页面：不拆模块目录
+│       ├── SceneSelect.tsx
 │       ├── index.tsx                   对接层（很薄）
 │       └── index.stories.tsx
-├── api/          client.ts（唯一 fetch）+ todos.ts（query hooks + 缓存键）
+├── api/          client.ts（唯一 fetch）+ sessions.ts（SSE + query hooks + 缓存键）
 ├── routes/       __root.tsx · index.tsx · about.tsx（文件式路由）
 ├── mocks/        story 固定数据（时间戳写死，避免随时钟漂移）
 └── styles.css    Tailwind @theme 设计令牌
@@ -65,7 +64,7 @@ apps/web/src/
 理由：改组件时 story 就在眼前不容易忘同步；组件长大时可以就地加 `tools.ts`
 或再拆文件，而不用动整棵树。**单文件超过 500 行会被 Biome 报错**（不是建议，是拦截）。
 
-跨文件夹引用走全路径：`../TodoItem/TodoItem.tsx`。
+跨文件夹引用走全路径：`../CandidateGrid/CandidateGrid.tsx`。
 
 ## 每层的判定标准
 
@@ -123,18 +122,17 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 
 ### Business
 **最容易被破坏的一层。** 可以 import `@app/shared` 的类型、可以知道什么叫"逾期"，
-但**不可以取数**。`TodoStats` 是刻意留的反面样板提示：本能反应是给它塞一个
-`useQuery` 自己拉数据 —— 架构明确禁止。它接收 `todos` 并推导，所以能渲染任意状态。
+但**不可以取数**。`CandidateGrid` 是刻意的反面样板提示：本能反应是给它塞一个
+`useQuery` 自己拉候选字 —— 架构明确禁止。它接收候选与兜底级数并渲染，所以能渲染任意状态。
 
-纯聚合逻辑（`summarize`）与组件分开导出，这样它能在 node 环境做单测（`.test.ts`），
+纯聚合逻辑（如 `litWordsFromEvidence`，在 `@app/shared`）与组件分开导出，这样它能在 node 环境做单测（`.test.ts`），
 不必起浏览器。**分界**：算术与领域规则归 `.test.ts`，「有没有真的渲染出来 /
 无障碍属性对不对」归 story `play()`，两边不要测同一个数值。
 组件里没有可抽离的纯逻辑时就不写 `.test.ts` —— 详见
 [testing.md](./testing.md)。
 
-**时钟必须可注入。** `TodoItem`、`TodoStats`、`ActivityFeed` 都收可选的 `now`。
-"逾期"和相对时间依赖当前时间，组件内部直接读 `Date.now()` 会让用固定日期的 story
-在那个日期过去之后**静默停止**测试对应分支 —— 这个坑真实踩到过。
+**时钟必须可注入。** 任何显示相对时间的组件都收可选的 `now`。组件内部直接读
+`Date.now()` 会让用固定日期的 story 在某个日期过去之后**静默停止**测试对应分支。
 
 ## 模块：页面的切片
 
@@ -147,8 +145,8 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 
 ### 什么时候拆模块
 
-**看有几个独立数据源。** `todo-dashboard` 有三个（列表、统计、活动流 ——
-活动流走的是另一个接口），所以拆三个模块目录。`about` 一个都没有，所以**不拆**。
+**看有几个独立数据源。** 会话页有三个（SSE 事件流、进度、点亮卡 —— 事件流与后续
+查询不是同一个接口），所以拆模块目录。`scene-select` 只有一个，所以**不拆**。
 
 模块目录是给"多数据源、或多个团队级切片"的页面用的，**不是默认结构**。
 大型桌面页面容易长到十几个模块，那时候把所有对接逻辑塞进一个页面文件才是灾难 ——
@@ -156,8 +154,7 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 
 ### 独立数据源换来什么
 
-活动流挂了不会拖垮列表：三个模块各自 loading、各自 error、各自 retry。
-`index.stories.tsx` 的 `ActivityFailedButListStillUsable` 就在测这件事。
+事件流断了不会拖垮进度展示：各模块各自 loading、各自 error、各自 retry。
 
 ## 页面
 
@@ -184,7 +181,7 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 职责四件事：读路由状态 → 调 query hooks → 映射成展示组件的 props → 传回调。
 **除了渲染一个展示组件，不写任何 JSX。** 出现条件渲染就说明逻辑放错层了，应该下移。
 
-它薄到不需要自己的单测：展示由 Storybook 覆盖，接口由真实 D1 覆盖，
+它薄到不需要自己的单测：展示由 Storybook 覆盖，接口由真实 PostgreSQL 覆盖，
 **对接层本身由 E2E 覆盖** —— 这是 E2E 这一层存在的主要理由。
 
 ## 数据流的具体接线
@@ -192,10 +189,9 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 `api/client.ts` 是**唯一** `fetch` 的地方，把所有非 2xx 归一化成 `ApiRequestError`。
 没有这一层，每个调用点都得自己判断"这是 JSON 还是一张 HTML 错误页"。
 
-`api/todos.ts` 持有缓存键和失效策略。缓存键集中定义 —— 散落的字符串字面量会让失效
-**静默失效**。所有 mutation 通过一个 `useInvalidateTodoData()` 同时失效
-`todos` 和 `activity` 两个前缀：一次改动既改列表也追加活动流，漏掉后者，
-活动流就会静默落后于列表。
+`api/sessions.ts` 持有缓存键和失效策略。缓存键集中定义 —— 散落的字符串字面量会让失效
+**静默失效**。结束会话后通过一个 `useInvalidateSessionData()` 同时失效
+`sessions` 与 `progress` 两个前缀：漏掉后者，进度就会静默落后于会话状态。
 
 组件永远不 import `api/`。这条边界靠目录约定守，不靠人记。
 
