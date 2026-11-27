@@ -9,7 +9,12 @@ import type { TeachingStage } from "../../packages/shared/src/index.ts";
 export type EvalCategory = "normal" | "perturbed" | "adversarial";
 
 export type EvalStep =
-  | { op: "advance"; expectError?: string }
+  | {
+      op: "advance";
+      expectError?: string;
+      /** Defaults to a finished repeat turn (STT final). */
+      repeatTurn?: { sttFinal: boolean; learnerConfirmed: boolean; waitedMs: number };
+    }
   | {
       op: "record";
       word: string;

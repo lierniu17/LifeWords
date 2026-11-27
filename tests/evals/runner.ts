@@ -168,9 +168,20 @@ async function runCase(db: Db, evalCase: EvalCase, sceneId: string): Promise<Cas
 
     for (const step of evalCase.steps) {
       if (step.op === "advance") {
+        const repeatTurn = step.repeatTurn ?? {
+          sttFinal: true,
+          learnerConfirmed: false,
+          waitedMs: 0,
+        };
         const result = await execute("advance_stage", {
           learner_id: learnerId,
           scene_id: sceneId,
+          // Ignored outside icon_guided; the default models a finished repeat.
+          repeat_turn: {
+            stt_final: repeatTurn.sttFinal,
+            learner_confirmed: repeatTurn.learnerConfirmed,
+            waited_ms: repeatTurn.waitedMs,
+          },
         });
         const entry = trace[trace.length - 1];
         if (step.expectError) {

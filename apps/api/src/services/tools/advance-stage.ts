@@ -6,8 +6,10 @@
 //
 // Two exits do not require verification, and both are explicit:
 //   * scene_priming -> icon_guided is the entry transition;
-//   * icon_guided   -> text_priority ends the teaching stage, which produces no
-//     evidence by design (repeat never judges).
+//   * icon_guided -> text_priority requires the repeat turn to be OVER (STT
+//     final / learner confirmed / 15s cap), decided by the shared
+//     `shouldLeaveIconGuided`. Repeat produces no evidence by design, so that
+//     turn-end rule — not isUnitVerified — is this stage's exit condition.
 //
 // The one word-level exception is AC-16: when the fallback ladder is exhausted
 // (rung 3 tried and still wrong), the word is marked struggling and the group
@@ -18,6 +20,7 @@ import {
   buildTeachingUnit,
   isUnitVerified,
   type MasteryEvidence,
+  shouldLeaveIconGuided,
   type TeachingStage,
   transitionStage,
   WORD_GROUPS,
@@ -111,13 +114,52 @@ export async function advanceStage(input: Input, ctx: ToolContext): Promise<Tool
 
   const from = progress.stage;
 
-  if (from === "scene_priming" || from === "icon_guided") {
-    const to: TeachingStage = from === "scene_priming" ? "icon_guided" : "text_priority";
-    const transition = transitionStage(from, to);
+  if (from === "scene_priming") {
+    const transition = transitionStage(from, "icon_guided");
     if (!transition.ok) {
       return { ok: false, error: { code: "illegal_transition", message: transition.reason } };
     }
-    return saveAndRespond(ctx, progress, to, transition.reason, now, {
+    return saveAndRespond(ctx, progress, "icon_guided", transition.reason, now, {
+      wordComplete: false,
+      groupComplete: false,
+      sceneComplete: false,
+      strugglingWord: null,
+    });
+  }
+
+  if (from === "icon_guided") {
+    // Follow-repeat has no correctness evidence, so its exit is "the turn is
+    // over" (STT final / learner confirmed / 15s cap), never isUnitVerified.
+    const outcome = input.repeat_turn;
+    if (!outcome) {
+      return {
+        ok: false,
+        error: {
+          code: "repeat_turn_not_finished",
+          message: "跟读轮尚未结束，不能进入文字优先阶段",
+        },
+      };
+    }
+    const decision = shouldLeaveIconGuided({
+      sttFinal: outcome.stt_final,
+      learnerConfirmed: outcome.learner_confirmed,
+      waitedMs: outcome.waited_ms,
+    });
+    if (!decision.leave) {
+      return {
+        ok: false,
+        error: {
+          code: "repeat_turn_not_finished",
+          message: "跟读轮尚未结束，不能进入文字优先阶段",
+        },
+      };
+    }
+
+    const transition = transitionStage(from, "text_priority");
+    if (!transition.ok) {
+      return { ok: false, error: { code: "illegal_transition", message: transition.reason } };
+    }
+    return saveAndRespond(ctx, progress, "text_priority", transition.reason, now, {
       wordComplete: false,
       groupComplete: false,
       sceneComplete: false,

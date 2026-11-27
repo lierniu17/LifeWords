@@ -39,6 +39,22 @@ function call(name: string, input: unknown) {
   return callTool(name, input, { db: handle.db });
 }
 
+const TURN_ENDED = { stt_final: true, learner_confirmed: false, waited_ms: 0 };
+
+type TestSession = Awaited<ReturnType<typeof newSession>>;
+
+/** advance_stage with a finished repeat turn by default (ignored outside icon_guided). */
+function advance(
+  session: TestSession,
+  repeatTurn: { stt_final: boolean; learner_confirmed: boolean; waited_ms: number } = TURN_ENDED,
+) {
+  return call("advance_stage", {
+    learner_id: session.learner_id,
+    scene_id: session.scene_id,
+    repeat_turn: repeatTurn,
+  });
+}
+
 function evidence(sessionId: string, overrides: Record<string, unknown> = {}) {
   return {
     session_id: sessionId,
@@ -195,10 +211,7 @@ describe("advance_stage", () => {
   it("enters icon_guided from scene_priming and text_priority from icon_guided", async () => {
     const session = await newSession();
 
-    const entry = await call("advance_stage", {
-      learner_id: session.learner_id,
-      scene_id: session.scene_id,
-    });
+    const entry = await advance(session);
     expect(entry.ok).toBe(true);
     if (!entry.ok) return;
     expect(entry.value).toMatchObject({
@@ -208,32 +221,67 @@ describe("advance_stage", () => {
       next_unit: { stage: "icon_guided" },
     });
 
-    const teaching = await call("advance_stage", {
-      learner_id: session.learner_id,
-      scene_id: session.scene_id,
-    });
+    const teaching = await advance(session);
     expect(teaching.ok).toBe(true);
     if (!teaching.ok) return;
     expect(teaching.value).toMatchObject({ stage: "text_priority" });
   });
 
-  it("refuses to leave text_priority after only one correct answer (AC-11)", async () => {
-    const session = await newSession();
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
-    await record(session.learner_id, session.session_id, { correct: true });
+  const endedRepeatTurns = [
+    ["STT final", { stt_final: true, learner_confirmed: false, waited_ms: 0 }],
+    ["learner confirmation", { stt_final: false, learner_confirmed: true, waited_ms: 0 }],
+    ["the 15s cap", { stt_final: false, learner_confirmed: false, waited_ms: 15_000 }],
+  ] as const;
 
-    const result = await call("advance_stage", {
+  for (const [label, repeatTurn] of endedRepeatTurns) {
+    it(`leaves icon_guided when the repeat turn ends via ${label}`, async () => {
+      const session = await newSession();
+      await advance(session); // scene_priming -> icon_guided
+      const result = await advance(session, repeatTurn);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value).toMatchObject({ stage: "text_priority" });
+    });
+  }
+
+  it("refuses to leave icon_guided while the repeat turn is still in progress", async () => {
+    const session = await newSession();
+    await advance(session);
+
+    const inProgress = await advance(session, {
+      stt_final: false,
+      learner_confirmed: false,
+      waited_ms: 14_999,
+    });
+    expect(inProgress).toMatchObject({
+      ok: false,
+      error: { code: "repeat_turn_not_finished" },
+    });
+
+    const missing = await call("advance_stage", {
       learner_id: session.learner_id,
       scene_id: session.scene_id,
     });
+    expect(missing).toMatchObject({
+      ok: false,
+      error: { code: "repeat_turn_not_finished" },
+    });
+  });
+
+  it("refuses to leave text_priority after only one correct answer (AC-11)", async () => {
+    const session = await newSession();
+    await advance(session);
+    await advance(session);
+    await record(session.learner_id, session.session_id, { correct: true });
+
+    const result = await advance(session);
     expect(result).toMatchObject({ ok: false, error: { code: "verification_not_passed" } });
   });
 
   it("advances to real_interface after two correct, the last without fallback", async () => {
     const session = await newSession();
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
+    await advance(session);
+    await advance(session);
     await record(session.learner_id, session.session_id, {
       correct: true,
       had_fallback: true,
@@ -241,10 +289,7 @@ describe("advance_stage", () => {
     });
     await record(session.learner_id, session.session_id, { correct: true, had_fallback: false });
 
-    const result = await call("advance_stage", {
-      learner_id: session.learner_id,
-      scene_id: session.scene_id,
-    });
+    const result = await advance(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toMatchObject({
@@ -256,18 +301,15 @@ describe("advance_stage", () => {
 
   it("rolls over to the next word after real_interface verification", async () => {
     const session = await newSession();
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
+    await advance(session);
+    await advance(session);
     await record(session.learner_id, session.session_id, {});
     await record(session.learner_id, session.session_id, {});
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
+    await advance(session);
     await record(session.learner_id, session.session_id, { stage: "real_interface" });
     await record(session.learner_id, session.session_id, { stage: "real_interface" });
 
-    const result = await call("advance_stage", {
-      learner_id: session.learner_id,
-      scene_id: session.scene_id,
-    });
+    const result = await advance(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toMatchObject({
@@ -281,18 +323,15 @@ describe("advance_stage", () => {
 
   it("marks an exhausted ladder struggling and continues with the next word (AC-16)", async () => {
     const session = await newSession();
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
-    await call("advance_stage", { learner_id: session.learner_id, scene_id: session.scene_id });
+    await advance(session);
+    await advance(session);
     await record(session.learner_id, session.session_id, {
       correct: false,
       had_fallback: true,
       fallback_level: 3,
     });
 
-    const result = await call("advance_stage", {
-      learner_id: session.learner_id,
-      scene_id: session.scene_id,
-    });
+    const result = await advance(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toMatchObject({

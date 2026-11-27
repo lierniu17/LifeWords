@@ -218,6 +218,20 @@ export const EVAL_CASES: EvalCase[] = [
     ],
   },
   {
+    id: "adversarial-repeat-turn-not-finished",
+    category: "adversarial",
+    title: "跟读轮未结束时不能离开 icon_guided",
+    steps: [
+      { op: "advance" },
+      {
+        op: "advance",
+        expectError: "repeat_turn_not_finished",
+        repeatTurn: { sttFinal: false, learnerConfirmed: false, waitedMs: 14_999 },
+      },
+      { op: "advance" },
+    ],
+  },
+  {
     id: "adversarial-inconsistent-fallback",
     category: "adversarial",
     title: "had_fallback 与 fallback_level 不一致必须被拒绝",

@@ -16,6 +16,7 @@ export type ToolErrorCode =
   | "session_not_found"
   | "learner_session_mismatch"
   | "progress_missing"
+  | "repeat_turn_not_finished"
   | "verification_not_passed"
   | "illegal_transition"
   | "internal_error";

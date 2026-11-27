@@ -140,10 +140,25 @@ export const RecordMasteryEvidenceOutputSchema = z
 // 3. advance_stage
 // ---------------------------------------------------------------------------
 
+/**
+ * The repeat turn's outcome. `advance_stage` needs it only when leaving
+ * icon_guided: follow-repeat produces no evidence, so the exit is "the turn
+ * finished", decided by `shouldLeaveIconGuided` in @app/shared.
+ */
+export const RepeatTurnOutcomeSchema = z
+  .object({
+    stt_final: z.boolean(),
+    learner_confirmed: z.boolean(),
+    waited_ms: z.number().int().nonnegative(),
+  })
+  .openapi("RepeatTurnOutcome");
+
 export const AdvanceStageInputSchema = z
   .object({
     learner_id: z.string().min(1),
     scene_id: z.string().min(1),
+    /** Required when the current stage is icon_guided; ignored elsewhere. */
+    repeat_turn: RepeatTurnOutcomeSchema.optional(),
   })
   .openapi("AdvanceStageInput");
 

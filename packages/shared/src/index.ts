@@ -12,6 +12,7 @@ export * from "./candidates.ts";
 export * from "./content.ts";
 export * from "./fallback.ts";
 export * from "./limits.ts";
+export * from "./repeat-turn.ts";
 export * from "./stage.ts";
 export * from "./summary.ts";
 export * from "./turn-taking.ts";
