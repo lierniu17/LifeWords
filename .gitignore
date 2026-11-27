@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+outputs/
+.canvasagents/
+.claude/skills/
+worktree/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
