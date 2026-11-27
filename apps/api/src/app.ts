@@ -12,7 +12,9 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import type { Db } from "./db/client.ts";
 import { createHealthRoutes } from "./routes/health.ts";
+import { createSessionRoutes } from "./routes/sessions.ts";
 import { createTestSupportRoutes } from "./routes/test-support.ts";
+import { createStubAdapters, type VoiceAdapters } from "./voice/index.ts";
 
 export interface AppDeps {
   db: Db;
@@ -20,9 +22,19 @@ export interface AppDeps {
   version: string;
   /** Enables POST /api/test/reset. Only the E2E stack sets this. */
   e2eSupport?: boolean;
+  /**
+   * STT/TTS/LLM adapters. Defaults to the scripted stubs because no provider
+   * is selected yet; tests get the same deterministic doubles by default.
+   */
+  voice?: VoiceAdapters;
 }
 
-export function createApp({ db, version, e2eSupport = false }: AppDeps): OpenAPIHono {
+export function createApp({
+  db,
+  version,
+  e2eSupport = false,
+  voice = createStubAdapters(),
+}: AppDeps): OpenAPIHono {
   const app = new OpenAPIHono({
     // Schema rejections become the same ApiError shape the rest of the API
     // uses, so a client has exactly one error format to handle.
@@ -42,6 +54,12 @@ export function createApp({ db, version, e2eSupport = false }: AppDeps): OpenAPI
   });
 
   app.route("/api", createHealthRoutes(db, version));
+  app.route("/api", createSessionRoutes(db));
+
+  // Batch 4 adds the spoken-turn endpoint that consumes these. Keeping the
+  // adapters as an explicit dependency (rather than a module singleton) is what
+  // lets tests inject failures without touching process env.
+  void voice;
 
   // Test-support routes exist ONLY in the E2E stack. The flag is an explicit
   // construction argument, so what gets exposed is decided by reviewed code
@@ -64,6 +82,7 @@ export function createApp({ db, version, e2eSupport = false }: AppDeps): OpenAPI
     },
     tags: [
       { name: "Health", description: "健康检查（uptime 探针）" },
+      { name: "Sessions", description: "会话建立、SSE 事件流、会话结束" },
       { name: "Test support", description: "仅 E2E 栈可达的测试辅助" },
     ],
   });
