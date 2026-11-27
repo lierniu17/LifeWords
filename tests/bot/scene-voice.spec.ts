@@ -45,6 +45,29 @@ test("AC-2 — an unmatched utterance keeps the learner on the card", async ({ p
   await page.screenshot({ path: SHOT("AC-2-voice-scene-no-match") });
 });
 
+test("the permission sentence is visible before the browser prompt", async ({ page, request }) => {
+  await reset(request);
+
+  // Hold the fake device for a moment so the pre-prompt sentence has a real
+  // window to be read (and screenshotted), as it would while a learner decides.
+  await page.addInitScript(() => {
+    const originalGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (...args: Parameters<typeof originalGum>) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return originalGum(...args);
+    };
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /打电话/ }).click();
+  const note = page.getByTestId("mic-permission-note");
+  await expect(note).toContainText("我要用一下你的麦克风，才能听你说话。");
+  await page.screenshot({ path: SHOT("AC-2-mic-permission-note") });
+
+  await expect(page.getByLabel("场景铺垫")).toBeVisible({ timeout: 20_000 });
+  await expect(note).toHaveCount(0);
+});
+
 test("permission is requested once before the session is created", async ({ page, request }) => {
   await reset(request);
 

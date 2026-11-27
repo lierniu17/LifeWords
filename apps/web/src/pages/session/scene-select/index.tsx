@@ -29,6 +29,9 @@ export function SceneSelectModule({ learnerId, onStarted }: SceneSelectModulePro
     if (preparing || createSession.isPending) return;
     setPreparing(true);
     setPermissionNote(MIC_PERMISSION_NOTE);
+    // Let the sentence paint before the browser permission prompt takes over;
+    // otherwise the learner sees an unexplained system dialog.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await ensureMicPermission();
     setPermissionNote(null);
     setPreparing(false);
