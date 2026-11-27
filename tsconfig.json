@@ -16,5 +16,5 @@
   // Root-level tooling only. Each package typechecks its own source via its own
   // tsconfig; without this file the E2E specs and playwright config would be
   // typechecked by nothing at all.
-  "include": ["tests/e2e", "playwright.config.ts"]
+  "include": ["tests/e2e", "tests/evals", "playwright.config.ts"]
 }

@@ -17,6 +17,7 @@
     "test:stories": "pnpm --filter @app/web test:stories",
     "test:service": "pnpm --filter @app/api test:service",
     "test:api": "pnpm --filter @app/api test:api",
+    "eval:scene": "tsx tests/evals/run.ts",
     "test": "pnpm -r test",
     "tokens": "tsx scripts/design-tokens.ts --write",
     "tokens:check": "tsx scripts/design-tokens.ts --check",
