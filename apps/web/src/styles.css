@@ -64,94 +64,12 @@
   --font-sans: "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
 }
 
-/* >>> generated theme values from DESIGN.md — do not edit by hand */
-:root {
-  --tk-primary-6: #12874F;
-  --tk-primary-5: #16A05E;
-  --tk-primary-7: #0E6B3F;
-  --tk-primary-1: #E3F6EC;
-  --tk-secondary-6: #6D46D9;
-  --tk-secondary-5: #7F5CE4;
-  --tk-secondary-7: #5A35BC;
-  --tk-secondary-1: #EFEAFC;
-  --tk-neutral-bg-layout: #F2F4F7;
-  --tk-neutral-bg-container: #FFFFFF;
-  --tk-neutral-bg-elevated: #E9EDF2;
-  --tk-neutral-border: #D2D8E0;
-  --tk-neutral-divider: #E2E6EC;
-  --tk-neutral-text-primary: #1A2029;
-  --tk-neutral-text-secondary: #4A5563;
-  --tk-neutral-text-tertiary: #6B7686;
-  --tk-neutral-text-disabled: #9AA3B0;
-  --tk-status-success-1: #E3F6EC;
-  --tk-status-success-6: #12874F;
-  --tk-status-success-7: #0E6B3F;
-  --tk-status-warning-1: #FDF3E2;
-  --tk-status-warning-6: #A9700F;
-  --tk-status-warning-7: #8A5A0B;
-  --tk-status-error-1: #FCEBEC;
-  --tk-status-error-6: #C4363B;
-  --tk-status-error-7: #A32B2F;
-  --tk-status-info-1: #E7F1FA;
-  --tk-status-info-6: #1F6FA8;
-  --tk-status-info-7: #185887;
-}
-
-/* `.dark` on <html> outranks :root, so an explicit choice beats the system
-   preference in both directions. The class is set by a blocking inline
-   script before first paint to avoid a flash — see ADR 0002. */
-:root.dark {
-  --tk-primary-6: #3DD68C;
-  --tk-primary-5: #5FE3A3;
-  --tk-primary-7: #26B873;
-  --tk-primary-1: #0E2A1E;
-  --tk-secondary-6: #A78BFA;
-  --tk-secondary-5: #BCA5FC;
-  --tk-secondary-7: #8B6AE8;
-  --tk-secondary-1: #1F1A33;
-  --tk-neutral-bg-layout: #12161C;
-  --tk-neutral-bg-container: #171C23;
-  --tk-neutral-bg-elevated: #1E242D;
-  --tk-neutral-border: #2A313C;
-  --tk-neutral-divider: #222831;
-  --tk-neutral-text-primary: #D3DAE2;
-  --tk-neutral-text-secondary: #AAB4C0;
-  --tk-neutral-text-tertiary: #8B96A5;
-  --tk-neutral-text-disabled: #586477;
-  --tk-status-success-1: #0E2A1E;
-  --tk-status-success-6: #3DD68C;
-  --tk-status-success-7: #26B873;
-  --tk-status-warning-1: #2E2410;
-  --tk-status-warning-6: #E5A13A;
-  --tk-status-warning-7: #C9861F;
-  --tk-status-error-1: #331519;
-  --tk-status-error-6: #F2555A;
-  --tk-status-error-7: #D93B41;
-  --tk-status-info-1: #0F2537;
-  --tk-status-info-6: #4EA8E8;
-  --tk-status-info-7: #3189CC;
-}
-/* <<< end generated theme values */
-
-/* Dark mode is driven by a `.dark` class on <html>, not by the media query.
- *
- * A media query reflects only the OS setting and cannot be overridden, so a
- * three-way switch (light / dark / follow-system) is impossible with it. The
- * class is written before first paint by a blocking inline script; when the
- * stored choice is "system" that script mirrors `prefers-color-scheme` and
- * keeps listening for changes. See ADR 0002.
- *
- * This variant is what makes `dark:` utilities respond to the class. Most
- * components should not need `dark:` at all — the colour tokens already carry
- * both values (see the generated :root / :root.dark blocks above). */
-@custom-variant dark (&:where(:root.dark, :root.dark *));
-
+/* LifeWords ships one light theme only (DESIGN.md §5): dark surfaces cause
+ * glare and halos for post-cataract users. There is deliberately no `.dark`
+ * variant, no dark token set and no theme switch. `color-scheme: light` keeps
+ * native form controls from following the OS into dark. */
 :root {
   color-scheme: light;
-}
-
-:root.dark {
-  color-scheme: dark;
 }
 
 /* LifeWords is a reading product: the UI font is the reading font. DESIGN.md
