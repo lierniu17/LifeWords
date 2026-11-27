@@ -71,7 +71,13 @@ export function nextFallbackLevel(current: FallbackLevelOrNone): FallbackLevel |
 
 export type FallbackResolution =
   | { action: "prompt"; level: FallbackLevel; presentation: FallbackPresentation }
-  | { action: "mark_struggling"; reason: "ladder_exhausted"; lastLevel: FallbackLevel };
+  | {
+      action: "mark_struggling";
+      reason: "ladder_exhausted";
+      lastLevel: FallbackLevel;
+      /** The ladder never blocks a group: move on to the next word. */
+      continueWith: "next_word";
+    };
 
 /**
  * What to do after another failed attempt on the current word.
@@ -83,7 +89,12 @@ export type FallbackResolution =
 export function resolveFallback(current: FallbackLevelOrNone): FallbackResolution {
   const next = nextFallbackLevel(current);
   if (next === null) {
-    return { action: "mark_struggling", reason: "ladder_exhausted", lastLevel: 3 };
+    return {
+      action: "mark_struggling",
+      reason: "ladder_exhausted",
+      lastLevel: 3,
+      continueWith: "next_word",
+    };
   }
   return { action: "prompt", level: next, presentation: fallbackPresentation(next) };
 }
@@ -102,4 +113,16 @@ export function isStrugglingWord(fallbackCount: number): boolean {
 /** Count only fallback-bearing attempts, so callers need not pre-filter. */
 export function countFallbacks(attempts: readonly { had_fallback: boolean }[]): number {
   return attempts.reduce((total, attempt) => total + (attempt.had_fallback ? 1 : 0), 0);
+}
+
+/**
+ * The struggling rule is per WORD, not per session: two fallbacks on 接 do not
+ * make 妈 struggling. This helper keeps that filter in the pure layer instead
+ * of asking every caller to re-implement it.
+ */
+export function fallbackCountForWord(
+  attempts: readonly { word: string; had_fallback: boolean }[],
+  word: string,
+): number {
+  return countFallbacks(attempts.filter((attempt) => attempt.word === word));
 }

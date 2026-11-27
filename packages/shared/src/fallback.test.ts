@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   countFallbacks,
   FALLBACK_PRESENTATIONS,
+  fallbackCountForWord,
   fallbackPresentation,
   isStrugglingWord,
   nextFallbackLevel,
@@ -84,6 +85,7 @@ describe("resolveFallback — progression stays on one word, then marks it strug
       action: "mark_struggling",
       reason: "ladder_exhausted",
       lastLevel: 3,
+      continueWith: "next_word",
     });
   });
 
@@ -110,5 +112,20 @@ describe("struggling words (PRD 13.4: same word fallback >= 2)", () => {
     expect(
       countFallbacks([{ had_fallback: true }, { had_fallback: false }, { had_fallback: true }]),
     ).toBe(2);
+  });
+
+  it("counts per word, so another word's fallbacks cannot mark this one", () => {
+    const attempts = [
+      { word: "接", had_fallback: true },
+      { word: "妈", had_fallback: true },
+      { word: "接", had_fallback: false },
+      { word: "接", had_fallback: true },
+    ];
+
+    expect(fallbackCountForWord(attempts, "接")).toBe(2);
+    expect(isStrugglingWord(fallbackCountForWord(attempts, "接"))).toBe(true);
+    expect(fallbackCountForWord(attempts, "妈")).toBe(1);
+    expect(isStrugglingWord(fallbackCountForWord(attempts, "妈"))).toBe(false);
+    expect(fallbackCountForWord(attempts, "家")).toBe(0);
   });
 });
