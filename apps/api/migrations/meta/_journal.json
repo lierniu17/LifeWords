@@ -8,6 +8,13 @@
       "when": 1795781201765,
       "tag": "0000_glorious_adam_destine",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795782088682,
+      "tag": "0001_nebulous_chamber",
+      "breakpoints": true
     }
   ]
 }
