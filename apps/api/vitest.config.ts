@@ -15,7 +15,7 @@ import { defineConfig } from "vitest/config";
 const common = {
   globalSetup: ["./test/global-setup.ts"],
   fileParallelism: false,
-} as const;
+};
 
 export default defineConfig({
   test: {
