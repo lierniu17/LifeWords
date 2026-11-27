@@ -66,7 +66,7 @@ export function createApp({
     if (!e2eSupport) return c.json({ error: "未找到该接口" }, 404);
     await next();
   });
-  app.route("/api", createTestSupportRoutes(db));
+  app.route("/api", createTestSupportRoutes(db, voice));
 
   // The machine-readable contract. Generated from the same schemas that
   // validate at runtime, so it can never describe an endpoint that does not

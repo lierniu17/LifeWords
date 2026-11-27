@@ -10,6 +10,7 @@ import { type SessionTurnInput, useSubmitTurn } from "../../../api/sessions.ts";
 import type { SessionAction, SessionEngineState } from "../../../lib/session-engine-types.ts";
 import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
+import { useBargeIn } from "../../../lib/use-barge-in.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
@@ -28,6 +29,10 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   const [primingDoneFor, setPrimingDoneFor] = useState<string | null>(null);
   const primingReady = state.sessionId !== null && primingDoneFor === state.sessionId;
   const [syncError, setSyncError] = useState<string | null>(null);
+  // Spoken-turn notices: "hold on" (AC-18) and the cached transition line when
+  // live TTS failed (AC-25). They sit in the same banner slot as errors because
+  // the learner sees one status strip, not a stack of them.
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const turn = useSubmitTurn(learnerId, state.sessionId);
@@ -90,6 +95,11 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  // AC-19: speaking over a line stops it; the interrupted line is never
+  // replayed (useScriptedSpeech.stop clears its timer without bumping
+  // generation).
+  useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
+
   // Correct-answer feedback is a short, self-dismissing confirmation; wrong
   // answers stay on the fallback screen until the learner acts.
   useEffect(() => {
@@ -121,6 +131,21 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     fallbackLevel: state.fallbackLevel,
     promptStartedAt: state.promptAt,
     onResult: (result) => {
+      // AC-18: a delay phrase is not an answer. Stay exactly where we are so
+      // the learner can finish thinking; nothing is recorded or advanced.
+      if (result.wait) {
+        setVoiceNotice(result.message ?? "好，我等你。");
+        return;
+      }
+
+      if (result.ttsSource === "cache") {
+        setVoiceNotice(result.spokenText ?? result.message ?? "我们继续，慢慢来。");
+      } else if (result.degraded) {
+        setVoiceNotice(result.message ?? "我们继续，慢慢来。");
+      } else {
+        setVoiceNotice(null);
+      }
+
       dispatch({
         type: "voiceAnswer",
         transcript: result.transcript,
@@ -130,6 +155,14 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  // A notice is feedback, not a permanent status: clear it so it cannot be
+  // mistaken for a broken session.
+  useEffect(() => {
+    if (voiceNotice === null) return;
+    const timer = setTimeout(() => setVoiceNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [voiceNotice]);
+
   const currentLatency = (): number => Math.max(0, Date.now() - state.promptAt);
 
   return (
@@ -137,7 +170,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
       state={state}
       primingReady={primingReady}
       listening={voice.listening}
-      voiceError={voice.error ?? syncError}
+      voiceError={voice.error ?? voiceNotice ?? syncError}
       audioPlaying={speech.playing && (state.phase === "priming" || state.phase === "teaching")}
       onStartPriming={() => dispatch({ type: "primingDone", now: Date.now() })}
       onStartGroup={() =>

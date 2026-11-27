@@ -5,6 +5,7 @@
 // believing they are still in an active session (which would trip the
 // one-concurrent-session limit). The end call is idempotent on the server.
 
+import { MAX_TURN_WAIT_MS } from "@app/shared";
 import type { Dispatch } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useEndSession } from "../../../api/sessions.ts";
@@ -57,6 +58,15 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
       // AC-21: the closing repeat is never judged and changes nothing.
     },
   });
+
+  // AC-21 / BOT-1: a learner who says nothing at the closing repeat is not
+  // trapped. After the same 15s cap the turn-taking rules use, the session
+  // closes by itself; the recap never changes the lit set either way.
+  useEffect(() => {
+    if (state.phase !== "recap" || voice.listening) return;
+    const timer = setTimeout(() => dispatch({ type: "recapDone" }), MAX_TURN_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [dispatch, state.phase, voice.listening]);
 
   const endError = endSession.error instanceof Error ? endSession.error.message : null;
 

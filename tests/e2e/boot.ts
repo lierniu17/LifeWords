@@ -97,6 +97,9 @@ export interface Stack {
 /** pnpm is a .cmd shim on Windows; spawning the bare name ENOENTs there. */
 const PNPM = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
+/** Set while teardown is deliberately killing the stack, so exits are not "unexpected". */
+let intentionalStop = false;
+
 function run(
   cmd: string,
   args: string[],
@@ -116,7 +119,7 @@ function run(
   });
 
   child.on("exit", (code, signal) => {
-    if (signal !== "SIGTERM" && code !== 0 && code !== null) {
+    if (!intentionalStop && signal !== "SIGTERM" && code !== 0 && code !== null) {
       log(`${name} exited unexpectedly with code ${code}`);
     }
   });
@@ -152,11 +155,26 @@ export async function bootStack(): Promise<Stack> {
   log(`throwaway database ${database.name}`);
 
   const children: ChildProcess[] = [];
+
+  // On Windows the direct child is the pnpm.cmd shim; killing it leaves vite
+  // and tsx running as grandchildren, holding their ports and keeping a stale
+  // stack alive across runs. /T kills the whole tree. Elsewhere SIGTERM is
+  // enough and propagates through the process group.
+  const killTree = (child: ChildProcess): void => {
+    if (child.pid === undefined) return;
+    if (process.platform === "win32") {
+      spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+      return;
+    }
+    child.kill("SIGTERM");
+  };
+
   const stop = async (): Promise<void> => {
-    for (const child of children) child.kill("SIGTERM");
+    intentionalStop = true;
+    for (const child of children) killTree(child);
     // Give them a moment to release ports and database connections before the
     // drop, and before a subsequent boot checks the ports.
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 800));
     await database.drop();
   };
 
@@ -179,7 +197,21 @@ export async function bootStack(): Promise<Stack> {
     children.push(
       run(
         PNPM,
-        ["exec", "vite", "--port", String(VITE_PORT), "--strictPort", "--host", "127.0.0.1"],
+        [
+          "exec",
+          "vite",
+          "--port",
+          String(VITE_PORT),
+          "--strictPort",
+          "--host",
+          "127.0.0.1",
+          // Vite's command lock is per project directory, not per port, so it
+          // would refuse a second stack even though E2E_SLOT gave us a free
+          // port. Parallel slots (and an agent's dev server) are exactly what
+          // the slot scheme exists for — bypassing the lock is what makes that
+          // promise true.
+          "--bypass-lock",
+        ],
         WEB_DIR,
         "vite",
         { E2E_WORKER_PORT: String(WORKER_PORT) },

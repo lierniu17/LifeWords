@@ -10,6 +10,13 @@
 //
 // Only scripted teaching lines go through here. Improvised turns are the
 // Bridge's job once a provider is chosen.
+//
+// Barge-in (AC-19): `stop()` silences the current line immediately. It also
+// counts as "done" for ordering purposes — the learner interrupted because they
+// did not want to keep listening, so the screen must not stay locked waiting for
+// a line that will never finish. The script is NOT replayed: stop() does not
+// bump the generation counter, and the effect only re-runs when the text or the
+// generation changes.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateSpeechMs } from "./playback.ts";
@@ -17,6 +24,8 @@ import { estimateSpeechMs } from "./playback.ts";
 export interface ScriptedSpeech {
   playing: boolean;
   replay: () => void;
+  /** Stop the current line now (barge-in). Safe to call when nothing plays. */
+  stop: () => void;
 }
 
 export function useScriptedSpeech(
@@ -28,11 +37,15 @@ export function useScriptedSpeech(
   const onDoneRef = useRef(options.onDone);
   onDoneRef.current = options.onDone;
   const auto = options.auto ?? true;
+  const stopRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     // `generation === 0` is the first render. With auto off, only an explicit
     // replay (which bumps generation) speaks.
-    if ((!auto && generation === 0) || text.trim().length === 0) return;
+    if ((!auto && generation === 0) || text.trim().length === 0) {
+      stopRef.current = () => {};
+      return;
+    }
 
     let cancelled = false;
     let finished = false;
@@ -60,10 +73,28 @@ export function useScriptedSpeech(
       }
     }
 
+    // Barge-in path. Calling finish() keeps the state machine moving (the
+    // priming card unlocks) while the generation counter stays put, so the
+    // unfinished line cannot restart on its own.
+    stopRef.current = () => {
+      if (cancelled || finished) return;
+      clearTimeout(timer);
+      if (utterance && synth) {
+        try {
+          synth.cancel();
+        } catch {
+          // Some engines throw if cancel() races speak(); the timer is already
+          // cleared, so the line still stops.
+        }
+      }
+      finish();
+    };
+
     return () => {
       cancelled = true;
       clearTimeout(timer);
       if (utterance && synth) synth.cancel();
+      stopRef.current = () => {};
     };
   }, [auto, text, generation]);
 
@@ -71,5 +102,9 @@ export function useScriptedSpeech(
     setGeneration((value) => value + 1);
   }, []);
 
-  return { playing, replay };
+  const stop = useCallback(() => {
+    stopRef.current();
+  }, []);
+
+  return { playing, replay, stop };
 }

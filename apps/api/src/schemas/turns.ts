@@ -59,10 +59,14 @@ export const SessionTurnInputSchema = z
 
 export const SessionTurnResultSchema = z
   .object({
-    kind: z.enum(["state", "judged", "repeat", "recap", "confirm", "fallback", "paused"]),
+    kind: z.enum(["state", "judged", "repeat", "recap", "confirm", "fallback", "paused", "wait"]),
     transcript: z.string().optional(),
     confidence: z.number().optional(),
     band: z.enum(["high", "medium", "low"]).optional(),
+    /** Which speaker produced the line (AC-25: cache means live TTS failed). */
+    spoken_text: z.string().optional(),
+    tts_source: z.enum(["live", "cache"]).optional(),
+    stt_attempts: z.number().int().optional(),
     correct: z.boolean().optional(),
     evidence_recorded: z.boolean(),
     /** Present when a low-confidence/STT failure dropped to a rung. */

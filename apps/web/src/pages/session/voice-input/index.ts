@@ -96,6 +96,17 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       deliver({
         transcript: response.transcript ?? "",
         confidence: response.confidence ?? 0,
+        wait: response.kind === "wait",
+        // A repeat turn is never judged, so the server reports the STT outage
+        // as `kind: "repeat"` with reason `stt_unavailable` rather than
+        // `fallback`. Both mean "teaching continues on the cached line".
+        degraded:
+          response.kind === "fallback" ||
+          response.reason === "stt_unavailable" ||
+          response.reason === "low_confidence",
+        spokenText: response.spoken_text,
+        ttsSource: response.tts_source,
+        message: response.message,
       });
     },
     [clearTimer, deliver],
@@ -122,8 +133,16 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       fail();
       return;
     }
+    let audio;
     try {
-      const audio = await recording.stop();
+      audio = await recording.stop();
+    } catch {
+      // A device that ends mid-recording must still release the button; the
+      // learner can tap the candidates instead.
+      fail();
+      return;
+    }
+    try {
       const result = await voiceTurn.mutateAsync({
         audio_base64: audio.base64,
         mime_type: audio.mimeType,

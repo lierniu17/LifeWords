@@ -217,4 +217,63 @@ describe("POST /api/sessions/{id}/turn — voice bands", () => {
     expect(result).toMatchObject({ kind: "fallback", fallback_level: 2 });
     expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
   });
+
+  it("a delay phrase keeps the turn open and writes nothing (AC-18)", async () => {
+    const app = h.appWith("等一下", 0.95);
+    const sessionId = await h.startLesson(app);
+
+    const result = await h.turn(app, sessionId, {
+      mode: "voice",
+      context: "verify",
+      audio_base64: Buffer.from("audio").toString("base64"),
+      mime_type: "audio/webm",
+    });
+
+    expect(result).toMatchObject({
+      kind: "wait",
+      reason: "delay_phrase",
+      stage: "text_priority",
+      evidence_recorded: false,
+    });
+    expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
+    const stored = await findSceneProgress(handle.db, "turn-learner", PHONE_CALL_SCENE_ID);
+    expect(stored?.stage).toBe("text_priority");
+  });
+
+  it("a delay phrase during repeat never leaves icon_guided (AC-18)", async () => {
+    const app = h.appWith("等一下", 0.95);
+    const created = await h.createSession(app);
+    await h.turn(app, created.session_id, { mode: "start", group_index: 1, word_index: 0 });
+
+    const result = await h.turn(app, created.session_id, {
+      mode: "voice",
+      context: "repeat",
+      audio_base64: Buffer.from("audio").toString("base64"),
+      mime_type: "audio/webm",
+    });
+
+    expect(result).toMatchObject({ kind: "wait", stage: "icon_guided", evidence_recorded: false });
+    const stored = await findSceneProgress(handle.db, "turn-learner", PHONE_CALL_SCENE_ID);
+    expect(stored?.stage).toBe("icon_guided");
+  });
+
+  it("STT failure during repeat ends the practice turn and moves on (AC-9/AC-25)", async () => {
+    const app = h.appWith("接", 0.95, "always");
+    const created = await h.createSession(app);
+    await h.turn(app, created.session_id, { mode: "start", group_index: 1, word_index: 0 });
+
+    const result = await h.turn(app, created.session_id, {
+      mode: "voice",
+      context: "repeat",
+      audio_base64: Buffer.from("audio").toString("base64"),
+      mime_type: "audio/webm",
+    });
+
+    expect(result).toMatchObject({
+      kind: "repeat",
+      stage: "text_priority",
+      evidence_recorded: false,
+    });
+    expect(await listEvidenceBySession(handle.db, created.session_id)).toHaveLength(0);
+  });
 });

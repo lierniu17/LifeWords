@@ -95,7 +95,15 @@ export function displayPromptText(state: SessionEngineState): string {
 export function spokenPromptText(state: SessionEngineState): string {
   const unit = currentUnit(state);
   const script = unit?.agent_script.map((segment) => segment.text).join(" ") ?? "";
-  return script.length > 0 ? script : displayPromptText(state);
+  const core = script.length > 0 ? script : "";
+  // AC-UI-7: the fallback rung is a state change, so it needs a spoken
+  // equivalent — not just the coloured hint strip. The rung line is prepended
+  // to the teaching script; the rung is also in the visual FallbackHint.
+  if (state.fallbackLevel > 0) {
+    const rung = displayPromptText(state);
+    return core.length > 0 ? `${rung} ${core}` : rung;
+  }
+  return core.length > 0 ? core : displayPromptText(state);
 }
 
 export function recapWord(state: SessionEngineState): string {

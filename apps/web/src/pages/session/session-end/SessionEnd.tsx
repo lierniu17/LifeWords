@@ -107,7 +107,7 @@ export function SessionEnd(props: SessionEndProps) {
       ) : null}
 
       {state.phase === "summary" && state.summaryStep === "grid" ? (
-        <section aria-label="今天的全部点亮" className="flex w-full flex-col gap-md">
+        <section aria-label="会话总结" className="flex w-full flex-col gap-md">
           <SessionSummaryGrid
             words={words}
             title={`今天认得了 ${words.length} 个字`}

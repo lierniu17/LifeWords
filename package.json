@@ -23,6 +23,7 @@
     "tokens:check": "tsx scripts/design-tokens.ts --check",
     "test:all": "pnpm lint && pnpm tokens:check && pnpm typecheck && pnpm test && pnpm test:stories && pnpm e2e:regression",
     "e2e:boot": "tsx tests/e2e/boot.ts",
+    "e2e:bot": "playwright test -c playwright.bot.config.ts",
     "e2e:regression": "playwright test --pass-with-no-tests",
     "db:generate": "pnpm --filter @app/api db:generate",
     "db:migrate:local": "pnpm --filter @app/api db:migrate:local",

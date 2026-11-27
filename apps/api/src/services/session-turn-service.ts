@@ -14,7 +14,7 @@
 // Low/medium confidence and STT failure do NOT write evidence: the learner was
 // not heard, so there is no judged attempt to record (AC-17/AC-25).
 
-import { wordAt } from "@app/shared";
+import { endsWithDelayPhrase, wordAt } from "@app/shared";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { listEvidenceBySession } from "../repositories/mastery-evidence-repository.ts";
@@ -264,19 +264,42 @@ export async function submitTurn(
     };
   }
 
-  if (heard.kind === "fallback") {
+  const heardMeta =
+    heard.kind === "heard"
+      ? {
+          transcript: heard.transcript,
+          confidence: heard.confidence,
+          band: heard.band,
+          stt_attempts: heard.stt_attempts,
+          spoken_text: heard.spoken_text,
+          tts_source: heard.tts_source,
+        }
+      : {
+          stt_attempts: heard.stt_attempts,
+          spoken_text: heard.spoken_text,
+          tts_source: heard.tts_source,
+        };
+
+  // AC-18: a "hold on" phrase is not an answer. The turn ends without evidence,
+  // without a stage move and without a fallback; the learner keeps the floor.
+  if (heard.kind === "heard" && endsWithDelayPhrase(heard.transcript)) {
     return {
       ok: true,
       value: {
         ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
-        kind: "fallback",
-        fallback_level: 2,
-        message: heard.reason,
+        ...heardMeta,
+        kind: "wait",
+        reason: "delay_phrase",
+        message: "好，我等你。",
       },
     };
   }
 
-  // Repeat is never judged (AC-9): whatever was heard only ends the turn.
+  // Repeat is never judged (AC-9): whatever was heard only ends the turn. This
+  // branch sits ABOVE the confidence bands and the STT-failure fallback on
+  // purpose — a failed transcription during repeat must not strand the client
+  // in icon_guided while the server moves on, and a low-confidence reading of a
+  // practice line is not a failed verification.
   if (input.context === "repeat" || progress.stage === "icon_guided") {
     const advanced = await advanceStage(
       {
@@ -297,10 +320,24 @@ export async function submitTurn(
           await listEvidenceBySession(db, sessionId),
           advanced.ok ? advanced.value : undefined,
         ),
+        ...heardMeta,
         kind: "repeat",
-        transcript: heard.transcript,
-        confidence: heard.confidence,
-        band: heard.band,
+        ...(heard.kind === "fallback"
+          ? { reason: heard.reason, message: "我们继续，慢慢来。" }
+          : {}),
+      },
+    };
+  }
+
+  if (heard.kind === "fallback") {
+    return {
+      ok: true,
+      value: {
+        ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
+        ...heardMeta,
+        kind: "fallback",
+        fallback_level: 2,
+        message: heard.reason,
       },
     };
   }
@@ -311,11 +348,9 @@ export async function submitTurn(
       ok: true,
       value: {
         ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
+        ...heardMeta,
         kind: "fallback",
         fallback_level: 2,
-        transcript: heard.transcript,
-        confidence: heard.confidence,
-        band: heard.band,
         reason: "low_confidence",
       },
     };
@@ -326,10 +361,8 @@ export async function submitTurn(
       ok: true,
       value: {
         ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
+        ...heardMeta,
         kind: "confirm",
-        transcript: heard.transcript,
-        confidence: heard.confidence,
-        band: heard.band,
       },
     };
   }
@@ -344,6 +377,8 @@ export async function submitTurn(
       correct: heard.transcript.includes(progress.current_word),
       latencyMs: input.response_latency_ms ?? 0,
       fallbackLevel: input.fallback_level ?? 0,
+      spokenText: heard.spoken_text,
+      ttsSource: heard.tts_source,
       now,
     },
   );
@@ -356,6 +391,8 @@ interface JudgedInput {
   correct: boolean;
   latencyMs: number;
   fallbackLevel: 0 | 1 | 2 | 3;
+  spokenText?: string;
+  ttsSource?: "live" | "cache";
   now: Date;
 }
 
@@ -451,6 +488,8 @@ async function judgedTurn(
       band: input.band,
       correct: input.correct,
       evidence_recorded: true,
+      ...(input.spokenText ? { spoken_text: input.spokenText } : {}),
+      ...(input.ttsSource ? { tts_source: input.ttsSource } : {}),
     },
   };
 }

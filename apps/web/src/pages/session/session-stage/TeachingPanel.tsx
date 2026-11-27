@@ -118,7 +118,13 @@ export function TeachingPanel(props: TeachingPanelProps) {
           feedbackText={`对了，这是${word}。`}
         />
         {lit ? (
-          <p className="type-body-md text-status-success-6 text-center" data-lit="true">
+          <p
+            className="type-body-md text-status-success-6 text-center"
+            data-lit="true"
+            role="status"
+            aria-live="polite"
+            data-voice-cue={`${word}，已点亮`}
+          >
             已点亮
           </p>
         ) : null}
@@ -230,6 +236,7 @@ export function TeachingPanel(props: TeachingPanelProps) {
 
   return (
     <div className="flex flex-col gap-sm">
+      {props.voiceError ? <Banner variant="degraded" message={props.voiceError} /> : null}
       {isFallbackLevel(fallback) ? <FallbackHint level={fallback} message={prompt} /> : null}
 
       {fallback === 3 ? (

@@ -15,7 +15,10 @@ export function EventStream({ connection }: EventStreamProps) {
   if (connection === "online") return null;
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-md pb-sm">
+    // Sticky on purpose: the session column scrolls on a phone, and a learner
+    // who is looking at the microphone must still see that the network dropped
+    // (AC-23 / AC-UI-7). At the top of the page it behaves like a normal strip.
+    <div className="sticky top-0 z-20 mx-auto w-full max-w-[1200px] px-md pb-sm">
       <Banner variant="offline" message="网络不太好，正在接着来…" />
     </div>
   );

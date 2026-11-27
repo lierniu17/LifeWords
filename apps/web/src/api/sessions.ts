@@ -54,10 +54,14 @@ export type SessionTurnInput =
     };
 
 export interface SessionTurnResponse {
-  kind: "state" | "judged" | "repeat" | "recap" | "confirm" | "fallback" | "paused";
+  kind: "state" | "judged" | "repeat" | "recap" | "confirm" | "fallback" | "paused" | "wait";
   transcript?: string;
   confidence?: number;
   band?: "high" | "medium" | "low";
+  /** AC-25: `cache` means live TTS failed and a pre-synthesised line was used. */
+  spoken_text?: string;
+  tts_source?: "live" | "cache";
+  stt_attempts?: number;
   correct?: boolean;
   evidence_recorded: boolean;
   fallback_level?: 0 | 1 | 2 | 3;
@@ -96,6 +100,14 @@ export interface VoiceTurnRequest {
 export interface VoiceResult {
   transcript: string;
   confidence: number;
+  /** AC-18: the learner said "hold on" — keep the floor, do not judge. */
+  wait?: boolean;
+  /** AC-25: the server used cached audio because live TTS failed. */
+  spokenText?: string;
+  ttsSource?: "live" | "cache";
+  /** The spoken turn could not be transcribed; teaching continues. */
+  degraded?: boolean;
+  message?: string;
 }
 
 export const sessionKeys = {
