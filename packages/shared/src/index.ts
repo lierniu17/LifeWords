@@ -1,0 +1,17 @@
+// The cross-tier contract — types AND the teaching judgements that both tiers
+// must agree on.
+//
+// ADR 0002 puts the judgement functions here rather than in apps/api: the same
+// transition/lit/fallback logic runs in the browser (for instant UI feedback)
+// and on the Bridge (for persistence), and one implementation cannot disagree
+// with itself.
+//
+// This package stays free of runtime dependencies, React and node builtins.
+
+export * from "./candidates.ts";
+export * from "./content.ts";
+export * from "./fallback.ts";
+export * from "./stage.ts";
+export * from "./turn-taking.ts";
+export * from "./types.ts";
+export * from "./verification.ts";
