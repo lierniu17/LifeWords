@@ -10,6 +10,7 @@
 
 import type { RateLimitDecision } from "@app/shared";
 import {
+  assessSceneIntentAttempt,
   assessSessionDuration,
   assessSessionStart,
   assessSessionTurns,
@@ -122,6 +123,34 @@ export async function reconcileConcurrency(
     const ipActive = await countActiveSessions(db, { ip: input.ip }, since);
     await setCounter(db, concurrentBucket("ip", input.ip), ipActive);
   }
+}
+
+/**
+ * Reserve one pre-session voice attempt for this IP.
+ *
+ * No IP header in local development means no shared bucket to protect — the
+ * same fallback the session-start limiter uses. The reservation is atomic and
+ * rolled back on refusal, so the stored count stays at the admitted number.
+ */
+export async function checkSceneIntentLimit(
+  db: Db,
+  input: { ip: string | null; now?: Date },
+): Promise<RateLimitDecision> {
+  if (!input.ip) return { allowed: true };
+
+  const windowKey = dayKey(input.now ?? new Date());
+  const key: CounterKey = {
+    bucket: `daily:ip:${input.ip}:${windowKey}:scene_intent`,
+    scope: "ip",
+    scopeValue: input.ip,
+    metric: "scene_intent",
+    windowKey,
+  };
+
+  const count = await incrementCounter(db, key);
+  const decision = assessSceneIntentAttempt(count);
+  if (!decision.allowed) await decrementCounter(db, key.bucket);
+  return decision;
 }
 
 /** Duration and turn caps are per session, not cumulative (PRD 4.5). */

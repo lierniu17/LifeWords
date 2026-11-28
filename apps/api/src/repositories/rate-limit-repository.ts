@@ -14,8 +14,8 @@ export interface CounterKey {
   /** learner | ip */
   scope: "learner" | "ip";
   scopeValue: string;
-  /** daily_sessions | concurrent_sessions */
-  metric: "daily_sessions" | "concurrent_sessions";
+  /** daily_sessions | concurrent_sessions | scene_intent */
+  metric: "daily_sessions" | "concurrent_sessions" | "scene_intent";
   windowKey: string;
 }
 

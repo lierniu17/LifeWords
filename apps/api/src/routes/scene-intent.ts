@@ -7,9 +7,13 @@
 // storage.
 
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import type { Db } from "../db/client.ts";
 import { SceneIntentInputSchema, SceneIntentResponseSchema } from "../schemas/scene-intent.ts";
+import { RateLimitedResponseSchema } from "../schemas/sessions.ts";
+import { checkSceneIntentLimit } from "../services/rate-limit-service.ts";
 import { interpretSceneIntent } from "../services/scene-intent-service.ts";
 import type { VoiceAdapters } from "../voice/index.ts";
+import { clientIp } from "./client-ip.ts";
 
 const json = "application/json";
 
@@ -19,7 +23,7 @@ const intentRoute = createRoute({
   tags: ["Sessions"],
   summary: "会话建立前的语音选场景",
   description:
-    "复用 STT 适配层：静默重试一次，按共享词表匹配场景；匹配不上或语音不可用时返回可直接朗读的友好文案。不建立会话、不写证据、不保存音频。",
+    "复用 STT 适配层：静默重试一次，按共享词表匹配场景；匹配不上或语音不可用时返回可直接朗读的友好文案。按 IP 计入 AC-28 的日限额，超限同样返回可朗读句子。不建立会话、不写证据、不保存音频。",
   request: {
     body: { content: { [json]: { schema: SceneIntentInputSchema } } },
   },
@@ -29,11 +33,27 @@ const intentRoute = createRoute({
       description: "匹配结果（matched=false 时 message 可直接朗读）",
     },
     400: { description: "参数校验失败" },
+    429: {
+      content: { [json]: { schema: RateLimitedResponseSchema } },
+      description: "该 IP 今日语音尝试已达上限（voice_text 可直接朗读）",
+    },
   },
 });
 
-export function createSceneIntentRoutes(voice: VoiceAdapters): OpenAPIHono {
+export function createSceneIntentRoutes(db: Db, voice: VoiceAdapters): OpenAPIHono {
   return new OpenAPIHono().openapi(intentRoute, async (c) => {
+    const limit = await checkSceneIntentLimit(db, { ip: clientIp(c) });
+    if (!limit.allowed) {
+      return c.json(
+        {
+          error: limit.message,
+          dimension: limit.dimension,
+          voice_text: limit.message,
+        },
+        429,
+      );
+    }
+
     const body = c.req.valid("json");
     const result = await interpretSceneIntent(voice, {
       audioBase64: body.audio_base64,

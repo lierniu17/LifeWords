@@ -12,6 +12,7 @@ import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
+import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
 
@@ -130,6 +131,18 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     fallbackTranscript: currentWord(state) ?? "",
     fallbackLevel: state.fallbackLevel,
     promptStartedAt: state.promptAt,
+    onMicUnavailable: () => {
+      // AC-25 UX: a denied/unavailable microphone must not trap the learner in
+      // the repeat stage. Tell them tapping still works and persist the same
+      // repeat_end transition the "我念好了" button uses.
+      if (stateRef.current.phase !== "teaching" || stateRef.current.stage !== "icon_guided") {
+        return;
+      }
+      setVoiceNotice(MIC_UNAVAILABLE_MESSAGE);
+      submit({ mode: "repeat_end", learner_confirmed: true }, () =>
+        dispatch({ type: "repeatDone", now: Date.now() }),
+      );
+    },
     onResult: (result) => {
       // AC-18: a delay phrase is not an answer. Stay exactly where we are so
       // the learner can finish thinking; nothing is recorded or advanced.

@@ -20,6 +20,12 @@ export const RATE_LIMITS = {
   sessionDurationMs: 20 * 60_000,
   /** PRD 13.1: 100 learner turns per session. */
   sessionTurns: 100,
+  /**
+   * Pre-session voice attempts per IP per day. PLACEHOLDER: the provider is not
+   * chosen and PRD 13.1 does not name this dimension. It exists so a public
+   * link cannot turn into an unlimited STT spend; calibrate with real traffic.
+   */
+  ipSceneIntentPerDay: 60,
 } as const;
 
 export type RateLimitDimension =
@@ -28,7 +34,8 @@ export type RateLimitDimension =
   | "ip_concurrent_sessions"
   | "ip_daily_sessions"
   | "session_duration"
-  | "session_turns";
+  | "session_turns"
+  | "ip_scene_intent";
 
 /**
  * Voice-friendly copy (AC-28). This is what the speaker says; the HTTP status
@@ -42,6 +49,7 @@ export const RATE_LIMIT_MESSAGES: Readonly<Record<RateLimitDimension, string>> =
   ip_daily_sessions: "今天这里学得够多了，明天再来。",
   session_duration: "今天先学到这儿，休息一下吧。",
   session_turns: "今天先学到这儿，休息一下吧。",
+  ip_scene_intent: "今天语音用得有点多，先点一下卡片吧。",
 };
 
 export type RateLimitDecision =
@@ -93,6 +101,18 @@ export function assessSessionDuration(elapsedMs: number): RateLimitDecision {
 /** `completedTurns` is the count BEFORE the turn about to start. */
 export function assessSessionTurns(completedTurns: number): RateLimitDecision {
   if (completedTurns >= RATE_LIMITS.sessionTurns) return deny("session_turns");
+  return { allowed: true };
+}
+
+/**
+ * Pre-session voice attempts, per IP per day.
+ *
+ * `attemptsToday` is the count INCLUDING the attempt being admitted, because
+ * the repository reservation increments atomically before this check. The
+ * caller rolls the reservation back when this returns a refusal.
+ */
+export function assessSceneIntentAttempt(attemptsToday: number): RateLimitDecision {
+  if (attemptsToday > RATE_LIMITS.ipSceneIntentPerDay) return deny("ip_scene_intent");
   return { allowed: true };
 }
 

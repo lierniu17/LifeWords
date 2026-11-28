@@ -11,6 +11,9 @@
 
 import { acquireMicStream, releaseMicStream } from "./capture.ts";
 
+/** Spoken/visible fallback whenever the microphone is unavailable (AC-25 UX). */
+export const MIC_UNAVAILABLE_MESSAGE = "没有麦克风也能点字学";
+
 /** Resolve true when the browser granted (or already had) microphone access. */
 export async function ensureMicPermission(): Promise<boolean> {
   try {

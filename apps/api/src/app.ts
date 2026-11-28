@@ -57,7 +57,7 @@ export function createApp({
   app.route("/api", createHealthRoutes(db, version));
   // Before a session exists there is no turn to post to; this is the one
   // spoken path that runs on the scene picker (AC-2 / PRD F02).
-  app.route("/api", createSceneIntentRoutes(voice));
+  app.route("/api", createSceneIntentRoutes(db, voice));
   // The turn endpoint consumes the adapters; keeping them an explicit
   // dependency (rather than a module singleton) lets tests inject failures
   // without touching process env.

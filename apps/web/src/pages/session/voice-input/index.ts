@@ -11,10 +11,17 @@
 // same button and the same onResult callback.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiRequestError } from "../../../api/client.ts";
 import { postSceneIntent } from "../../../api/scene-intent.ts";
 import { type SessionTurnResponse, useVoiceTurn, type VoiceResult } from "../../../api/sessions.ts";
-import { type Recording, startRecording } from "../../../voice/capture.ts";
+import {
+  type RecordedAudio,
+  type Recording,
+  startRecording,
+  VoiceCaptureError,
+} from "../../../voice/capture.ts";
 import type { DevVoiceScript } from "../../../voice/dev-stub.ts";
+import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 
 export type VoiceContext = "scene_select" | "repeat" | "verify" | "recap";
 
@@ -29,6 +36,12 @@ export interface UseVoiceInputOptions {
   /** Epoch ms when the question appeared, for response latency. */
   promptStartedAt?: number;
   onResult: (result: VoiceResult) => void;
+  /**
+   * Capture failed (permission denied, no device, recorder inactive). The
+   * repeat stage uses this to skip to text_priority instead of blocking the
+   * learner; other stages keep their tap/exit paths.
+   */
+  onMicUnavailable?: () => void;
 }
 
 export interface VoiceInput {
@@ -38,7 +51,7 @@ export interface VoiceInput {
   clearError: () => void;
 }
 
-const VOICE_UNAVAILABLE = "语音暂时用不了，先点字选。";
+const VOICE_UNAVAILABLE = "语音暂时用不了，用手点也行。";
 const DEV_STUB_LISTEN_MS = 700;
 
 async function loadDevScript(fallbackTranscript: string): Promise<DevVoiceScript | null> {
@@ -65,6 +78,8 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
 
   const onResultRef = useRef(options.onResult);
   onResultRef.current = options.onResult;
+  const onMicUnavailableRef = useRef(options.onMicUnavailable);
+  onMicUnavailableRef.current = options.onMicUnavailable;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -121,20 +136,45 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     setError(VOICE_UNAVAILABLE);
   }, [clearTimer]);
 
+  /**
+   * A capture failure is different from a failed turn: the learner never got
+   * to speak. Say what still works and let the stage decide whether to skip.
+   */
+  const micUnavailable = useCallback(() => {
+    clearTimer();
+    stubRef.current = null;
+    if (!mountedRef.current) return;
+    setListening(false);
+    setError(MIC_UNAVAILABLE_MESSAGE);
+    onMicUnavailableRef.current?.();
+  }, [clearTimer]);
+
+  /** An empty clip is a "no sound" miss, not a missing microphone. */
+  const captureFailed = useCallback(
+    (error: unknown) => {
+      if (error instanceof VoiceCaptureError && error.code === "empty") {
+        fail();
+        return;
+      }
+      micUnavailable();
+    },
+    [fail, micUnavailable],
+  );
+
   const stopRecording = useCallback(async (): Promise<void> => {
     const recording = recordingRef.current;
     recordingRef.current = null;
     if (!recording) {
-      fail();
+      micUnavailable();
       return;
     }
-    let audio;
+    let audio: RecordedAudio;
     try {
       audio = await recording.stop();
-    } catch {
+    } catch (error) {
       // A device that ends mid-recording must still release the button; the
       // learner can tap the candidates instead.
-      fail();
+      captureFailed(error);
       return;
     }
 
@@ -153,8 +193,17 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
           sceneId: intent.scene_id,
           message: intent.message ?? undefined,
         });
-      } catch {
-        fail();
+      } catch (error) {
+        // A 429 carries the spoken limit sentence; a network failure does not.
+        if (error instanceof ApiRequestError) {
+          clearTimer();
+          stubRef.current = null;
+          if (!mountedRef.current) return;
+          setListening(false);
+          setError(error.message);
+        } else {
+          fail();
+        }
       }
       return;
     }
@@ -178,13 +227,17 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
       fail();
     }
   }, [
+    captureFailed,
+    clearTimer,
     context,
     deliver,
     fail,
     finishResponse,
     learnerId,
+    micUnavailable,
     options.fallbackLevel,
     options.promptStartedAt,
+    sessionId,
     voiceTurn,
   ]);
 
@@ -231,10 +284,19 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
 
     try {
       recordingRef.current = await startRecording();
-    } catch {
-      fail();
+    } catch (error) {
+      captureFailed(error);
     }
-  }, [context, deliver, fallbackTranscript, fail, listening, sessionId, stopRecording]);
+  }, [
+    captureFailed,
+    context,
+    deliver,
+    fail,
+    fallbackTranscript,
+    listening,
+    sessionId,
+    stopRecording,
+  ]);
 
   useEffect(() => {
     mountedRef.current = true;

@@ -68,6 +68,39 @@ test("the permission sentence is visible before the browser prompt", async ({ pa
   await expect(note).toHaveCount(0);
 });
 
+test("denied microphone shows the tap fallback and skips the repeat stage", async ({
+  page,
+  request,
+}) => {
+  await reset(request);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("denied", "NotAllowedError"));
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /打电话/ }).click();
+
+  // Scene selection: the click already happened; the denial must not strand it.
+  await expect(page.getByText("没有麦克风也能点字学")).toBeVisible({ timeout: 20_000 });
+  await page.screenshot({ path: SHOT("AC-25-mic-denied-scene") });
+  await expect(page.getByLabel("场景铺垫")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "准备好了" }).click();
+  await page.getByRole("button", { name: "开始" }).click();
+
+  // Follow-along: pressing the mic fails, so the stage must move on instead of
+  // staying stuck on "正在听".
+  await page.getByRole("button", { name: "开始跟读" }).click();
+  await expect(page.getByText("没有麦克风也能点字学")).toBeVisible();
+  await expect(page.locator('fieldset[aria-label^="候选字"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('progress[data-variant="group"]')).toHaveAttribute(
+    "aria-label",
+    /第 2\/3 阶段/,
+  );
+  await page.screenshot({ path: SHOT("AC-25-mic-denied-repeat") });
+});
+
 test("permission is requested once before the session is created", async ({ page, request }) => {
   await reset(request);
 
