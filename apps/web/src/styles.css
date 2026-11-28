@@ -1,0 +1,189 @@
+@import "tailwindcss";
+/* Enter/exit keyframe utilities (animate-in, fade-in, slide-in-from-*).
+   Tailwind 4 ships no such utilities of its own, and the older
+   `tailwindcss-animate` plugin targets Tailwind 3's JS config, which v4 dropped. */
+@import "tw-animate-css";
+
+/* Design tokens. Tailwind v4 reads @theme and generates utilities from it, so
+   `--color-primary-6` becomes `bg-primary-6`, `text-primary-6`, etc.
+   Numeric spacing (`p-4`, `gap-3`) is unaffected: it derives from Tailwind's own
+   `--spacing` base, so the named `--spacing-*` tokens below only ADD `p-md`-style
+   utilities rather than replacing the numeric scale.
+
+   DO NOT EDIT the generated block by hand. DESIGN.md is the source of truth —
+   change it there and run `pnpm tokens`. `pnpm tokens:check` (part of
+   `pnpm test:all`) fails the build if the two drift apart. */
+@theme {
+  /* >>> generated from DESIGN.md — run `pnpm tokens` after editing it */
+  --color-primary-6: #0B57D0;
+  --color-primary-5: #1A6BE0;
+  --color-primary-7: #0842A0;
+  --color-primary-1: #E8F0FE;
+  --color-secondary-6: #146C43;
+  --color-secondary-5: #1B8A56;
+  --color-secondary-7: #0E5233;
+  --color-secondary-1: #E6F4EC;
+  --color-neutral-bg-layout: #FBF8F3;
+  --color-neutral-bg-container: #FFFFFF;
+  --color-neutral-border: #B3ADA4;
+  --color-neutral-divider: #E2DCD3;
+  --color-neutral-text-primary: #241F1A;
+  --color-neutral-text-secondary: #4A443C;
+  --color-neutral-text-disabled: #7A736A;
+  --color-status-success-1: #E6F4EA;
+  --color-status-success-6: #146C43;
+  --color-status-success-7: #0E5233;
+  --color-status-warning-1: #FEF3E0;
+  --color-status-warning-6: #B45309;
+  --color-status-warning-7: #8A3F07;
+  --color-status-error-1: #FCE8E6;
+  --color-status-error-6: #C5221F;
+  --color-status-error-7: #9C1B18;
+  --color-status-info-1: #E8F0FE;
+  --color-status-info-6: #0B57D0;
+  --color-status-info-7: #0842A0;
+  --spacing-xs: 8px;
+  --spacing-sm: 16px;
+  --spacing-md: 24px;
+  --spacing-lg: 32px;
+  --spacing-xl: 48px;
+  --spacing-xxl: 64px;
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --radius-full: 9999px;
+  /* <<< end generated */
+
+  /* Hand-written, and deliberately outside the generated markers: the token
+     generator maps only colours, spacing and radii into @theme — DESIGN.md's
+     `typography` section describes how to combine utilities rather than new
+     ones to emit. These two override Tailwind's default stacks so `font-mono`
+     and `font-sans` mean what DESIGN.md says they mean.
+     Keep them in step with DESIGN.md's typography.font-family entries. */
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, "PingFang SC", monospace;
+  --font-sans: "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+}
+
+/* LifeWords ships one light theme only (DESIGN.md §5): dark surfaces cause
+ * glare and halos for post-cataract users. There is deliberately no `.dark`
+ * variant, no dark token set and no theme switch. `color-scheme: light` keeps
+ * native form controls from following the OS into dark. */
+:root {
+  color-scheme: light;
+}
+
+/* LifeWords is a reading product: the UI font is the reading font. DESIGN.md
+ * defines one family ("Noto Sans SC" first), so the body opts into it instead
+ * of the template's terminal-native mono default. */
+body {
+  font-family: var(--font-sans);
+}
+
+/* Typography scale from DESIGN.md. These are utilities rather than tokens
+ * because they combine size + weight + line-height; a test can read the exact
+ * computed values, which is how AC-UI-2 (64 / 20 / >=18 / 1.7) is guarded.
+ *
+ * line-height 1.7 is applied uniformly per AC-UI-2, including the 64px target
+ * glyph. DESIGN.md's `display` row says 76px, but that contradicts the
+ * acceptance criterion; the criterion wins until DESIGN.md is corrected.
+ *
+ * `@layer components` is deliberate: Tailwind utilities win over this layer, so
+ * `font-extrabold` can still strengthen a word at fallback level 1. Unlayered
+ * CSS would beat the utilities layer and make that override silently dead. */
+@layer components {
+  .type-display {
+    font-family: var(--font-sans);
+    font-size: 64px;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+
+  .type-h1 {
+    font-family: var(--font-sans);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+
+  .type-h2 {
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.7;
+  }
+
+  .type-body-lg {
+    font-family: var(--font-sans);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.7;
+  }
+
+  .type-body-md {
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1.7;
+  }
+}
+
+/* <progress> is the one control whose fill cannot be reached by a utility
+ * class: the track and the bar are vendor pseudo-elements, and each engine
+ * spells them differently. Using the native element is still right — it puts
+ * the percentage in the accessibility tree for free — so the styling is done
+ * here rather than by rebuilding the widget out of divs. */
+.progress-bar {
+  appearance: none;
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background-color: var(--color-neutral-divider);
+}
+
+.progress-bar::-webkit-progress-bar {
+  background-color: var(--color-neutral-divider);
+}
+
+.progress-bar::-webkit-progress-value {
+  background-color: var(--color-primary-6);
+  border-radius: var(--radius-full);
+  transition: inline-size 200ms ease-out;
+}
+
+.progress-bar::-moz-progress-bar {
+  background-color: var(--color-primary-6);
+  border-radius: var(--radius-full);
+}
+
+/* Reduced motion.
+ *
+ * Two things do NOT respect this setting on their own, so both are handled here:
+ *   1. The View Transitions API — the browser supplies a default cross-fade even
+ *      if you write no keyframes of your own, so the ::view-transition-*
+ *      pseudo-elements have to be silenced explicitly.
+ *   2. Motion — its default is `reducedMotion: "never"`. That is handled in
+ *      main.tsx via <MotionConfig reducedMotion="user">, not here.
+ *
+ * This block is also what makes the test suites deterministic: Playwright runs
+ * with reducedMotion: 'reduce', so animations are off there for the same reason
+ * they are off for a user who asked for less motion. Accessibility and test
+ * stability are the same work.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

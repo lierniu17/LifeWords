@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm v10+ does not run dependency lifecycle scripts by default. esbuild
+# genuinely needs its postinstall binary (tsx and vite both use it).
+#
+# Keep this here rather than in .npmrc — pnpm 11+ silently ignores non-auth
+# .npmrc settings and replaces onlyBuiltDependencies with an allowBuilds map.
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,36 @@
+# Local PostgreSQL for the LifeWords Bridge.
+#
+#   docker compose up -d postgres     # start it
+#   pnpm db:migrate:local             # apply migrations/
+#   pnpm dev                          # API + web
+#
+# One persistent database only (ADR 0004): there is no staging instance. Tests
+# do NOT use this database — they create and drop a throwaway one per run
+# (apps/api/test/test-database.ts), so `POST /api/test/reset` can never touch
+# your development rows.
+#
+# The API service is intentionally left out of batch 1. `pnpm dev` runs it with
+# hot reload on the host, which is the faster loop while the contract is still
+# moving; a production image is a deployment concern and out of scope here.
+services:
+  postgres:
+    # 16, not 17: this machine already has postgres:16 and its registry mirror
+    # rejects the 17-alpine manifest. Nothing in batch 1 depends on a 17-only
+    # feature; bump the tag when the registry is reachable.
+    image: postgres:16
+    environment:
+      POSTGRES_USER: lifewords
+      POSTGRES_PASSWORD: lifewords
+      POSTGRES_DB: lifewords
+    ports:
+      - "5432:5432"
+    volumes:
+      - lifewords-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lifewords -d lifewords"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lifewords-pgdata:
