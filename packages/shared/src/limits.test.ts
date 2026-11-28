@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assessSceneIntentAttempt,
   assessSessionDuration,
   assessSessionStart,
   assessSessionTurns,
@@ -72,6 +73,22 @@ describe("rate limits — concurrent and daily session counts (AC-28)", () => {
       expect(message.length).toBeGreaterThan(0);
       expect(message).not.toMatch(/^[A-Z_]+$/);
     }
+  });
+});
+
+describe("rate limits — pre-session scene intent per IP (AC-28)", () => {
+  it("allows every attempt up to the daily IP allowance", () => {
+    expect(assessSceneIntentAttempt(RATE_LIMITS.ipSceneIntentPerDay).allowed).toBe(true);
+  });
+
+  it("refuses the attempt past the allowance with a spoken sentence", () => {
+    const decision = assessSceneIntentAttempt(RATE_LIMITS.ipSceneIntentPerDay + 1);
+    expect(decision).toEqual({
+      allowed: false,
+      dimension: "ip_scene_intent",
+      message: RATE_LIMIT_MESSAGES.ip_scene_intent,
+    });
+    expect(decision.allowed ? "" : decision.message).toMatch(/[一-鿿]/);
   });
 });
 

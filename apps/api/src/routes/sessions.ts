@@ -5,7 +5,6 @@
 // `Last-Event-ID`, because that is an HTTP concept.
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Db } from "../db/client.ts";
 import { AgentEventSchema, EventStreamQuerySchema } from "../schemas/events.ts";
@@ -26,6 +25,7 @@ import { eventsAfter } from "../services/session-event-service.ts";
 import { finishSession, loadSession, startSession } from "../services/session-service.ts";
 import { progressPoint, sessionProgress, submitTurn } from "../services/session-turn-service.ts";
 import type { VoiceAdapters } from "../voice/index.ts";
+import { clientIp } from "./client-ip.ts";
 
 const json = "application/json";
 const sse = "text/event-stream";
@@ -142,17 +142,6 @@ const progressRoute = createRoute({
     404: { content: { [json]: { schema: ApiErrorSchema } }, description: "会话或进度不存在" },
   },
 });
-
-function clientIp(c: Context): string | null {
-  // Behind a trusted proxy this is the caller's address. In local dev it is
-  // absent, and the IP dimension is simply skipped.
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return c.req.header("x-real-ip") ?? null;
-}
 
 function parseAfter(value: string | undefined): number {
   if (!value) return 0;

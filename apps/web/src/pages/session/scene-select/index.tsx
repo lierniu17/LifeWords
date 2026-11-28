@@ -6,7 +6,7 @@
 import { PHONE_CALL_SCENE_ID } from "@app/shared";
 import { useState } from "react";
 import { type CreateSessionResponse, useCreateSession } from "../../../api/sessions.ts";
-import { ensureMicPermission } from "../../../voice/mic-permission.ts";
+import { ensureMicPermission, MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SceneSelect } from "./SceneSelect.tsx";
 
@@ -32,8 +32,14 @@ export function SceneSelectModule({ learnerId, onStarted }: SceneSelectModulePro
     // Let the sentence paint before the browser permission prompt takes over;
     // otherwise the learner sees an unexplained system dialog.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await ensureMicPermission();
+    const granted = await ensureMicPermission();
     setPermissionNote(null);
+    if (!granted) {
+      // The learner must know the tap path is still open, not just discover it
+      // when the microphone silently fails later.
+      setVoiceMessage(MIC_UNAVAILABLE_MESSAGE);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
     setPreparing(false);
     createSession.mutate(PHONE_CALL_SCENE_ID, {
       onSuccess: (session) => onStarted(session),

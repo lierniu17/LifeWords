@@ -11,7 +11,9 @@ import type { SessionAction, SessionEngineState } from "../../../lib/session-eng
 import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
+import { usePrimingProbe } from "../../../lib/use-priming-probe.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
+import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
 
@@ -22,6 +24,7 @@ export interface SessionStageModuleProps {
 }
 
 const FEEDBACK_DWELL_MS = 900;
+const PRIMING_UNFAMILIAR_MESSAGE = "不着急，我们慢慢来";
 
 export function SessionStageModule({ learnerId, state, dispatch }: SessionStageModuleProps) {
   // Priming readiness is scoped to the session id, so a new session must wait
@@ -100,6 +103,41 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // generation).
   useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
 
+  // Scene familiarity probe. It only chooses whether to append one sentence;
+  // it never writes evidence or blocks the "准备好了" button.
+  const [primingNotice, setPrimingNotice] = useState<string | null>(null);
+  usePrimingProbe({
+    enabled: state.phase === "priming" && primingReady,
+    learnerId,
+    sessionId: state.sessionId,
+    onResult: (result) => {
+      if (result === "unfamiliar") {
+        setPrimingNotice(PRIMING_UNFAMILIAR_MESSAGE);
+        return;
+      }
+      dispatch({ type: "primingDone", now: Date.now() });
+    },
+  });
+
+  // The reassurance line is spoken separately: changing the main `audioText`
+  // would replay the whole priming script.
+  const primingNoticeSpeech = useScriptedSpeech(primingNotice ?? "", {
+    auto: false,
+    onDone: () => {
+      if (primingNotice) dispatch({ type: "primingDone", now: Date.now() });
+    },
+  });
+  const replayPrimingNotice = primingNoticeSpeech.replay;
+  useEffect(() => {
+    if (primingNotice) replayPrimingNotice();
+  }, [primingNotice, replayPrimingNotice]);
+
+  // Leaving priming (manual skip or auto-advance) silences the reassurance line
+  // so it cannot overlap the group-intro speech.
+  useEffect(() => {
+    if (state.phase !== "priming" && primingNotice !== null) setPrimingNotice(null);
+  }, [state.phase, primingNotice]);
+
   // Correct-answer feedback is a short, self-dismissing confirmation; wrong
   // answers stay on the fallback screen until the learner acts.
   useEffect(() => {
@@ -130,6 +168,18 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     fallbackTranscript: currentWord(state) ?? "",
     fallbackLevel: state.fallbackLevel,
     promptStartedAt: state.promptAt,
+    onMicUnavailable: () => {
+      // AC-25 UX: a denied/unavailable microphone must not trap the learner in
+      // the repeat stage. Tell them tapping still works and persist the same
+      // repeat_end transition the "我念好了" button uses.
+      if (stateRef.current.phase !== "teaching" || stateRef.current.stage !== "icon_guided") {
+        return;
+      }
+      setVoiceNotice(MIC_UNAVAILABLE_MESSAGE);
+      submit({ mode: "repeat_end", learner_confirmed: true }, () =>
+        dispatch({ type: "repeatDone", now: Date.now() }),
+      );
+    },
     onResult: (result) => {
       // AC-18: a delay phrase is not an answer. Stay exactly where we are so
       // the learner can finish thinking; nothing is recorded or advanced.
@@ -169,6 +219,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     <SessionStage
       state={state}
       primingReady={primingReady}
+      primingNotice={primingNotice}
       listening={voice.listening}
       voiceError={voice.error ?? voiceNotice ?? syncError}
       audioPlaying={speech.playing && (state.phase === "priming" || state.phase === "teaching")}

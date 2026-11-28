@@ -160,6 +160,8 @@ export function buildScenePrimingUnit(sceneId: string): TeachingUnit {
   const script: ScriptSegment[] = [
     { text: "听，电话响了。有人打电话找你。" },
     { text: "接下来我们看看，接电话要认哪几个字。" },
+    // PRD: scene familiarity is probed during priming, not as a later stage.
+    { text: "您平时自己打电话吗？说是或不是都可以。" },
   ];
   return {
     unit_id: SCENE_PRIMING_UNIT_ID,
