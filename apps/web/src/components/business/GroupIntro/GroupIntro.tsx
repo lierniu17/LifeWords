@@ -2,21 +2,18 @@
 // the three/four glyphs ahead, and hands control to the learner.
 
 import type { GroupIndex } from "@app/shared";
-import { Button } from "../../basics/Button/Button.tsx";
 import { WordCard } from "../../composites/WordCard/WordCard.tsx";
 
 export interface GroupIntroProps {
   groupIndex: GroupIndex;
   words: string[];
   description?: string;
-  onStart?: () => void;
 }
 
 export function GroupIntro({
   groupIndex,
   words,
   description = "跟着读亮，有人叫你 —— 先认这几个字。",
-  onStart,
 }: GroupIntroProps) {
   const cue = `第 ${groupIndex} 组，${words.length} 个字：${words.join("、")}`;
   // Three words read as one row; four must read as 2×2. A 3+1 wrap makes the
@@ -50,10 +47,6 @@ export function GroupIntro({
       <p className="sr-only" aria-live="polite">
         {cue}
       </p>
-
-      <Button size="lg" fullWidth onClick={onStart}>
-        开始
-      </Button>
     </article>
   );
 }

@@ -1,9 +1,10 @@
 // Business layer — the closing repeat (AC-21).
 //
-// Nothing here is judged. The prominent control is the mic; "直接结束" is a
-// deliberately secondary ghost exit so a tired learner is never trapped.
+// Nothing here is judged. The prominent control is the mic; the direct-exit is
+// an ICON at the bottom-right, because a text button is an empty rectangle to a
+// learner who cannot read. The spoken instruction explains the position.
 
-import { Button } from "../../basics/Button/Button.tsx";
+import { FiX } from "react-icons/fi";
 import { MicButton } from "../../composites/MicButton/MicButton.tsx";
 
 export interface RecapPromptProps {
@@ -21,7 +22,7 @@ export function RecapPrompt({
   onEnd,
   prompt = "念不出来也没关系，不计入结果。",
 }: RecapPromptProps) {
-  const cue = `最后一个字：${word}。念不出来也没关系，可以直接结束。`;
+  const cue = `最后一个字：${word}。念不出来也没关系，可以直接结束，点右下角那个。`;
 
   return (
     <article
@@ -39,10 +40,17 @@ export function RecapPrompt({
 
       <p className="type-body-lg text-neutral-text-secondary text-center">{prompt}</p>
 
-      {/* Secondary exit: ghost, never the only path but always reachable. */}
-      <Button variant="ghost" size="md" onClick={onEnd}>
-        直接结束
-      </Button>
+      {/* The exit is an icon button, never the only path: the mic can also be
+          used, and the instruction above names the bottom-right position. */}
+      <button
+        type="button"
+        aria-label="直接结束"
+        data-variant="icon"
+        onClick={onEnd}
+        className="border-neutral-text-primary bg-neutral-bg-container text-neutral-text-primary fixed right-md bottom-md z-30 inline-flex size-16 items-center justify-center rounded-full border-2 transition-transform duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-6"
+      >
+        <FiX aria-hidden="true" className="text-2xl" />
+      </button>
 
       <p className="sr-only" aria-live="polite">
         {cue}

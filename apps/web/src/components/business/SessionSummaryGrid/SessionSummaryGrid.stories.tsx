@@ -36,7 +36,7 @@ export const AllLitWords: Story = {
     await expect(section).toHaveAttribute("data-count", "15");
     await expect(section).toHaveAttribute(
       "data-voice-cue",
-      "今天点亮了 15 个字：谁、妈、家、接、喂、听、说、打、电、话、通、挂、断、时、回",
+      "今天点亮了 15 个字：谁、妈、家、接、喂、听、说、打、电、话、通、挂、断、时、回。想再听一遍，就说再听一遍，或者点右下角那个。",
     );
 
     const items = within(canvasElement).getAllByRole("listitem");
@@ -70,7 +70,8 @@ export const ReplayRecap: Story = {
   args: { onReplay: fn() },
   play: async ({ canvasElement, args }) => {
     const replay = within(canvasElement).getByRole("button", { name: "再听一遍" });
-    await expect(replay).toHaveAttribute("data-variant", "ghost");
+    await expect(replay).toHaveAttribute("data-variant", "icon");
+    expect(parseFloat(getComputedStyle(replay).width)).toBeGreaterThanOrEqual(64);
     await userEvent.click(replay);
     await expect(args.onReplay).toHaveBeenCalledTimes(1);
 

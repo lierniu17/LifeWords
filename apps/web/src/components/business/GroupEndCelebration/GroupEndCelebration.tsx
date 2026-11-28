@@ -3,6 +3,10 @@
 // Deliberately one panel, one sentence, small cards, and no button: after two
 // seconds it continues on its own. The full recap is SessionSummaryGrid, which
 // is visibly heavier (large cards, all groups, a title).
+//
+// The parent may own the timer (`externalTimer`) so the same clock can be
+// paused by the spoken brake and honour the manual fallback. The component then
+// only renders the window; its own stories keep the self-contained timer.
 
 import type { GroupIndex } from "@app/shared";
 import { useEffect } from "react";
@@ -15,6 +19,8 @@ export interface GroupEndCelebrationProps {
   message?: string;
   /** DESIGN.md: 2000ms, then continue without a tap. */
   autoAdvanceMs?: number;
+  /** The parent owns the timer (session stage's pause-aware clock). */
+  externalTimer?: boolean;
   onContinue?: () => void;
 }
 
@@ -23,13 +29,14 @@ export function GroupEndCelebration({
   words,
   message,
   autoAdvanceMs = 2000,
+  externalTimer = false,
   onContinue,
 }: GroupEndCelebrationProps) {
   useEffect(() => {
-    if (autoAdvanceMs <= 0) return;
+    if (externalTimer || autoAdvanceMs <= 0) return;
     const timer = setTimeout(() => onContinue?.(), autoAdvanceMs);
     return () => clearTimeout(timer);
-  }, [autoAdvanceMs, onContinue]);
+  }, [autoAdvanceMs, externalTimer, onContinue]);
 
   const sentence = message ?? "这几个字你都认得了。";
   const cue = `第 ${groupIndex} 组学完了，${words.length} 个字。马上继续。`;

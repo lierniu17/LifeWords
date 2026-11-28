@@ -9,9 +9,11 @@ import { MAX_TURN_WAIT_MS } from "@app/shared";
 import type { Dispatch } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useEndSession } from "../../../api/sessions.ts";
+import type { VoiceCommand } from "../../../api/voice-command.ts";
 import type { SessionAction, SessionEngineState } from "../../../lib/session-engine-types.ts";
 import { recapWord } from "../../../lib/session-selectors.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
+import { useVoiceCommands } from "../../../lib/use-voice-commands.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionEnd } from "./SessionEnd.tsx";
 
@@ -49,6 +51,17 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
     { auto: false },
   );
 
+  // The retained icons are explained by voice: "右下角那个". The summary's
+  // replay and the recap's direct exit are the only explicit controls here.
+  const summaryInstruction = useScriptedSpeech(
+    state.phase === "summary" && state.summaryStep === "grid"
+      ? "想再听一遍，就说再听一遍，或者点右下角那个。"
+      : "",
+  );
+  const recapInstruction = useScriptedSpeech(
+    state.phase === "recap" ? "最后一个字，念不出来也没关系。想直接结束，点右下角那个。" : "",
+  );
+
   const voice = useVoiceInput({
     learnerId,
     sessionId: state.sessionId,
@@ -56,6 +69,19 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
     fallbackTranscript: recapWord(state),
     onResult: () => {
       // AC-21: the closing repeat is never judged and changes nothing.
+    },
+  });
+
+  // "再听一遍" works by voice as well as by the bottom-right icon.
+  useVoiceCommands({
+    enabled: state.phase === "summary" || state.phase === "recap",
+    suspended: voice.listening || summaryInstruction.playing || recapInstruction.playing,
+    learnerId,
+    sessionId: state.sessionId,
+    context: state.phase === "recap" ? "recap" : "summary",
+    onCommand: (command: VoiceCommand) => {
+      if (command === "replay") recap.replay();
+      // The session is already ending; wait/fatigue have no further action here.
     },
   });
 

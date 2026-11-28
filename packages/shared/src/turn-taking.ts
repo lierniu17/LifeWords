@@ -39,6 +39,17 @@ export function endsWithDelayPhrase(transcript: string): boolean {
   return DELAY_PHRASES.some((phrase) => normalized.endsWith(phrase));
 }
 
+/**
+ * Whether the transcript contains a "hold on" phrase anywhere. The command
+ * listener uses this: "等一下，再听一遍" is still a request for time, even
+ * though the delay phrase is not the last thing said.
+ */
+export function containsDelayPhrase(transcript: string): boolean {
+  const normalized = transcript.trim();
+  if (normalized.length === 0) return false;
+  return DELAY_PHRASES.some((phrase) => normalized.includes(phrase));
+}
+
 export interface TurnEndInput {
   /** The VAD has reported silence for the configured window. */
   silenceDetected: boolean;

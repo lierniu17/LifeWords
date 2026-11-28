@@ -2,6 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 import {
+  clickMicOnce,
   completeGroup,
   expectGroupIntro,
   GROUPS,
@@ -33,7 +34,7 @@ test("BOT-2 — fallback rungs 1/2/3, struggling rollover, group continues", asy
   // the three rungs are reached with wrong choices (AC-15/AC-16). The
   // low-confidence voice path named in the spec's precondition is unreachable
   // here; see the batch-5 report.
-  await page.getByRole("button", { name: "我念好了" }).click();
+  await clickMicOnce(page);
   await options(page).waitFor({ state: "visible" });
 
   const target = "接";
@@ -75,9 +76,12 @@ test("BOT-2 — fallback rungs 1/2/3, struggling rollover, group continues", asy
   await expect(page.getByText("这个字不好认")).toBeVisible();
   await expect(page.getByText("记为挣扎字，继续往下走。")).toBeVisible();
   await page.screenshot({ path: SHOT("BOT-2-04-struggling") });
-  await page.getByRole("button", { name: "看下一个字" }).click();
+  // The struggling pane is a 900ms auto-advance, not a tap.
+  await page.getByText("这个字不好认").waitFor({ state: "hidden", timeout: 15_000 });
 
-  await expect(page.getByRole("button", { name: "我念好了" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "开始跟读" })).toBeVisible({
+    timeout: 20_000,
+  });
   expect(await progressLabel(page)).toContain("第 2 组 · 第 1/3 阶段 · 字 2/4");
 
   const sessionId = await readStoredSessionId(page);

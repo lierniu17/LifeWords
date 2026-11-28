@@ -6,7 +6,7 @@
 // is over", in one of three ways:
 //
 //   1. STT emitted a final transcript (the content is irrelevant);
-//   2. the learner pressed "我念好了";
+//   2. the repeat window closed (8s of silence or the manual ▶ control);
 //   3. no input at all for the 15-second cap.
 //
 // Nothing here looks at what was said. A perfect reading, noise and silence all

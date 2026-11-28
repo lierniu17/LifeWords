@@ -16,6 +16,7 @@ import { createPrimingIntentRoutes } from "./routes/priming-intent.ts";
 import { createSceneIntentRoutes } from "./routes/scene-intent.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createTestSupportRoutes } from "./routes/test-support.ts";
+import { createVoiceCommandRoutes } from "./routes/voice-command.ts";
 import { createStubAdapters, type VoiceAdapters } from "./voice/index.ts";
 
 export interface AppDeps {
@@ -61,6 +62,8 @@ export function createApp({
   app.route("/api", createSceneIntentRoutes(db, voice));
   // Tied to an existing session at scene_priming; no evidence or summary row.
   app.route("/api", createPrimingIntentRoutes(db, voice));
+  // Brake / fatigue / replay commands; no evidence and no stage change.
+  app.route("/api", createVoiceCommandRoutes(db, voice));
   // The turn endpoint consumes the adapters; keeping them an explicit
   // dependency (rather than a module singleton) lets tests inject failures
   // without touching process env.

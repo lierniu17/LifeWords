@@ -46,8 +46,9 @@ export const Default: Story = {
 export const DirectEnd: Story = {
   play: async ({ canvasElement, args }) => {
     const end = within(canvasElement).getByRole("button", { name: "直接结束" });
-    // AC-20/AC-21: the exit is secondary (ghost), not a competing primary.
-    await expect(end).toHaveAttribute("data-variant", "ghost");
+    // A labelled icon at the bottom-right, not a text button.
+    await expect(end).toHaveAttribute("data-variant", "icon");
+    expect(parseFloat(getComputedStyle(end).width)).toBeGreaterThanOrEqual(64);
     await userEvent.click(end);
     await expect(args.onEnd).toHaveBeenCalledTimes(1);
 

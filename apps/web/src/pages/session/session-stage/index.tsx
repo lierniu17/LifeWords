@@ -4,15 +4,19 @@
 // scripted playback, the feedback dwell timer and the 20-minute clock. It renders
 // exactly one presentational component.
 
+import { MAX_TURN_WAIT_MS } from "@app/shared";
 import type { Dispatch } from "react";
 import { useEffect, useRef, useState } from "react";
 import { type SessionTurnInput, useSubmitTurn } from "../../../api/sessions.ts";
+import type { VoiceCommand } from "../../../api/voice-command.ts";
 import type { SessionAction, SessionEngineState } from "../../../lib/session-engine-types.ts";
 import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
+import { useAutoAdvance } from "../../../lib/use-auto-advance.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
 import { usePrimingProbe } from "../../../lib/use-priming-probe.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
+import { useVoiceCommands } from "../../../lib/use-voice-commands.ts";
 import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
@@ -25,6 +29,13 @@ export interface SessionStageModuleProps {
 
 const FEEDBACK_DWELL_MS = 900;
 const PRIMING_UNFAMILIAR_MESSAGE = "不着急，我们慢慢来";
+const BRAKE_MESSAGE = "好，我等你";
+/**
+ * Silence before the repeat stage moves on. The spec asks for 8s and says to
+ * reuse MAX_TURN_WAIT_MS; that constant is currently 15s, so this is the
+ * spec's 8s bounded by the existing turn-wait cap (no parallel timing system).
+ */
+const REPEAT_SILENCE_MS = Math.min(MAX_TURN_WAIT_MS, 8_000);
 
 export function SessionStageModule({ learnerId, state, dispatch }: SessionStageModuleProps) {
   // Priming readiness is scoped to the session id, so a new session must wait
@@ -36,6 +47,16 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // live TTS failed (AC-25). They sit in the same banner slot as errors because
   // the learner sees one status strip, not a stack of them.
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [primingProbeDone, setPrimingProbeDone] = useState(false);
+  const [primingNotice, setPrimingNotice] = useState<string | null>(null);
+  const [primingNoticeDone, setPrimingNoticeDone] = useState(false);
+  const [micUnavailable, setMicUnavailable] = useState(false);
+  const [manualAdvance, setManualAdvance] = useState(false);
+  // A transient pause while the listener is capturing speech. It is released
+  // when the clip ends or is cancelled; only a `wait` result becomes sticky.
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [brakePaused, setBrakePaused] = useState(false);
+  const [brakeNotice, setBrakeNotice] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const turn = useSubmitTurn(learnerId, state.sessionId);
@@ -69,11 +90,12 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // lit confirmation and the group-end sentence.
   const audioText = (() => {
     // Wait for the SSE `content` event before speaking: playing a guessed line
-    // first would let "准备好了" unlock before the real priming line finished
-    // (AC-3). The button stays disabled while this is empty.
+    // first would let the priming 3s window start before the real line finished
+    // (AC-3). The card stays still while this is empty.
     if (state.phase === "priming") return state.primingText ?? "";
     if (state.phase === "group_intro") {
-      return `第 ${state.groupIndex} 组，${state.groupIndex === 1 ? "三个" : "四个"}字。`;
+      const base = `第 ${state.groupIndex} 组，${state.groupIndex === 1 ? "三个" : "四个"}字。`;
+      return state.groupIndex === 1 ? `${base} 累了就说累了，或者点右下角那个。` : base;
     }
     if (state.phase === "group_complete") {
       return `第 ${state.groupIndex} 组学完了，马上继续。`;
@@ -104,27 +126,28 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
 
   // Scene familiarity probe. It only chooses whether to append one sentence;
-  // it never writes evidence or blocks the "准备好了" button.
-  const [primingNotice, setPrimingNotice] = useState<string | null>(null);
+  // it never writes evidence and never blocks the auto-advance.
   usePrimingProbe({
-    enabled: state.phase === "priming" && primingReady,
+    enabled: state.phase === "priming" && primingReady && !primingProbeDone,
     learnerId,
     sessionId: state.sessionId,
     onResult: (result) => {
+      setPrimingProbeDone(true);
       if (result === "unfamiliar") {
         setPrimingNotice(PRIMING_UNFAMILIAR_MESSAGE);
         return;
       }
-      dispatch({ type: "primingDone", now: Date.now() });
+      if (result === "unavailable") setMicUnavailable(true);
     },
   });
 
   // The reassurance line is spoken separately: changing the main `audioText`
-  // would replay the whole priming script.
+  // would replay the whole priming script. Only after it finishes does the
+  // 3-second auto-advance window start.
   const primingNoticeSpeech = useScriptedSpeech(primingNotice ?? "", {
     auto: false,
     onDone: () => {
-      if (primingNotice) dispatch({ type: "primingDone", now: Date.now() });
+      if (primingNotice) setPrimingNoticeDone(true);
     },
   });
   const replayPrimingNotice = primingNoticeSpeech.replay;
@@ -161,6 +184,23 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     return () => clearInterval(timer);
   }, [dispatch]);
 
+  const advancePriming = (): void => dispatch({ type: "primingDone", now: Date.now() });
+  const startGroup = (): void =>
+    submit({ mode: "start", group_index: state.groupIndex, word_index: 0 }, () =>
+      dispatch({ type: "startGroup", now: Date.now() }),
+    );
+  const finishRepeat = (): void =>
+    submit({ mode: "repeat_end", learner_confirmed: true }, () =>
+      dispatch({ type: "repeatDone", now: Date.now() }),
+    );
+  const continueWord = (): void => dispatch({ type: "continueAfterWord", now: Date.now() });
+  const continueStruggling = (): void =>
+    dispatch({ type: "continueAfterStruggling", now: Date.now() });
+  const clearBrake = (): void => {
+    setBrakePaused(false);
+    setBrakeNotice(null);
+  };
+
   const voice = useVoiceInput({
     learnerId,
     sessionId: state.sessionId,
@@ -171,23 +211,24 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     onMicUnavailable: () => {
       // AC-25 UX: a denied/unavailable microphone must not trap the learner in
       // the repeat stage. Tell them tapping still works and persist the same
-      // repeat_end transition the "我念好了" button uses.
+      // repeat_end transition the text button used to.
+      setMicUnavailable(true);
       if (stateRef.current.phase !== "teaching" || stateRef.current.stage !== "icon_guided") {
         return;
       }
       setVoiceNotice(MIC_UNAVAILABLE_MESSAGE);
-      submit({ mode: "repeat_end", learner_confirmed: true }, () =>
-        dispatch({ type: "repeatDone", now: Date.now() }),
-      );
+      finishRepeat();
     },
     onResult: (result) => {
       // AC-18: a delay phrase is not an answer. Stay exactly where we are so
-      // the learner can finish thinking; nothing is recorded or advanced.
+      // the learner can finish thinking; the auto-advance stays paused.
       if (result.wait) {
-        setVoiceNotice(result.message ?? "好，我等你。");
+        setBrakePaused(true);
+        setBrakeNotice(BRAKE_MESSAGE);
         return;
       }
 
+      clearBrake();
       if (result.ttsSource === "cache") {
         setVoiceNotice(result.spokenText ?? result.message ?? "我们继续，慢慢来。");
       } else if (result.degraded) {
@@ -205,6 +246,110 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  // A persistent, speech-band-gated command listener. It pauses an active
+  // auto-advance on the first detected voice (brake), and maps 累了/再听一遍
+  // to the same actions as the icons. It yields while the push-to-talk
+  // recorder or the priming probe owns the mic.
+  useVoiceCommands({
+    enabled:
+      state.phase === "priming" ||
+      state.phase === "group_intro" ||
+      state.phase === "teaching" ||
+      state.phase === "group_complete",
+    suspended:
+      voice.listening ||
+      speech.playing ||
+      primingNoticeSpeech.playing ||
+      (state.phase === "priming" && primingReady && !primingProbeDone),
+    learnerId,
+    sessionId: state.sessionId,
+    context: "session",
+    onVoiceActive: () => setVoiceActive(true),
+    onVoiceEnd: () => setVoiceActive(false),
+    onCommand: (command: VoiceCommand) => {
+      setVoiceActive(false);
+      if (command === "wait") {
+        setBrakePaused(true);
+        setBrakeNotice(BRAKE_MESSAGE);
+        return;
+      }
+      clearBrake();
+      if (command === "fatigue") dispatch({ type: "fatigue", now: Date.now() });
+      // "replay" has no target in the teaching stage; the summary owns it.
+    },
+  });
+
+  // Which step is currently on an auto-advance clock? Every progression step,
+  // including the pre-existing 2-second group-end card, shares this one, so a
+  // spoken 「等一下」 pauses whatever is running. The intro, repeat and group-end
+  // clocks wait for their spoken line; the two brief 900ms panes start at once.
+  const primingCanAdvance =
+    primingReady && primingProbeDone && (!primingNotice || primingNoticeDone);
+  const autoStep = (() => {
+    if (state.phase === "priming" && primingCanAdvance) {
+      return {
+        key: `priming-${state.sessionId}`,
+        duration: 3_000,
+        action: advancePriming,
+      };
+    }
+    if (state.phase === "group_intro") {
+      return {
+        key: `intro-${state.sessionId}-${state.groupIndex}`,
+        duration: 3_000,
+        action: startGroup,
+        pausedExtra: speech.playing,
+      };
+    }
+    if (state.phase === "group_complete") {
+      return {
+        key: `group-${state.sessionId}-${state.groupIndex}`,
+        duration: 2_000,
+        action: () => dispatch({ type: "continueAfterGroup", now: Date.now() }),
+        pausedExtra: speech.playing,
+      };
+    }
+    if (state.phase === "teaching" && state.view === "main" && state.stage === "icon_guided") {
+      return {
+        key: `repeat-${state.sessionId}-${state.groupIndex}-${state.wordIndex}`,
+        duration: REPEAT_SILENCE_MS,
+        action: finishRepeat,
+        pausedExtra: voice.listening || speech.playing,
+      };
+    }
+    if (state.phase === "teaching" && state.view === "word_complete") {
+      return {
+        key: `word-${state.sessionId}-${state.groupIndex}-${state.wordIndex}`,
+        duration: 900,
+        action: continueWord,
+      };
+    }
+    if (state.phase === "teaching" && state.view === "struggling") {
+      return {
+        key: `struggling-${state.sessionId}-${state.groupIndex}-${state.wordIndex}`,
+        duration: 900,
+        action: continueStruggling,
+      };
+    }
+    return null;
+  })();
+  const durationScale = micUnavailable ? 2 : 1;
+
+  useAutoAdvance({
+    key: autoStep?.key ?? "idle",
+    durationMs: (autoStep?.duration ?? 0) * durationScale,
+    enabled: autoStep !== null && !manualAdvance,
+    paused: brakePaused || voiceActive || (autoStep?.pausedExtra ?? false),
+    onAdvance: autoStep?.action ?? (() => {}),
+  });
+
+  const advanceNow = (): void => {
+    if (!autoStep) return;
+    setManualAdvance(true);
+    clearBrake();
+    autoStep.action();
+  };
+
   // A notice is feedback, not a permanent status: clear it so it cannot be
   // mistaken for a broken session.
   useEffect(() => {
@@ -218,24 +363,19 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   return (
     <SessionStage
       state={state}
-      primingReady={primingReady}
       primingNotice={primingNotice}
+      brakeNotice={brakeNotice}
+      showManualAdvance={autoStep !== null && (micUnavailable || manualAdvance)}
       listening={voice.listening}
       voiceError={voice.error ?? voiceNotice ?? syncError}
       audioPlaying={speech.playing && (state.phase === "priming" || state.phase === "teaching")}
-      onStartPriming={() => dispatch({ type: "primingDone", now: Date.now() })}
-      onStartGroup={() =>
-        submit({ mode: "start", group_index: state.groupIndex, word_index: 0 }, () =>
-          dispatch({ type: "startGroup", now: Date.now() }),
-        )
-      }
-      onRepeatToggle={voice.toggle}
-      onRepeatConfirmed={() =>
-        submit({ mode: "repeat_end", learner_confirmed: true }, () =>
-          dispatch({ type: "repeatDone", now: Date.now() }),
-        )
-      }
-      onSelect={(word) =>
+      onManualAdvance={advanceNow}
+      onRepeatToggle={() => {
+        clearBrake();
+        voice.toggle();
+      }}
+      onSelect={(word) => {
+        clearBrake();
         submit(
           {
             mode: "tap",
@@ -245,9 +385,10 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
             fallback_level: state.fallbackLevel,
           },
           () => dispatch({ type: "select", word, now: Date.now() }),
-        )
-      }
-      onVoiceConfirm={(accepted) =>
+        );
+      }}
+      onVoiceConfirm={(accepted) => {
+        clearBrake();
         submit(
           {
             mode: "tap",
@@ -257,15 +398,14 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
             fallback_level: state.fallbackLevel,
           },
           () => dispatch({ type: "confirmAnswer", accepted, now: Date.now() }),
-        )
-      }
-      onContinueAfterWord={() => dispatch({ type: "continueAfterWord", now: Date.now() })}
-      onContinueAfterStruggling={() =>
-        dispatch({ type: "continueAfterStruggling", now: Date.now() })
-      }
+        );
+      }}
       onContinueAfterGroup={() => dispatch({ type: "continueAfterGroup", now: Date.now() })}
       onResume={() => dispatch({ type: "resume", groupIndex: state.groupIndex, now: Date.now() })}
-      onFatigue={() => dispatch({ type: "fatigue", now: Date.now() })}
+      onFatigue={() => {
+        clearBrake();
+        dispatch({ type: "fatigue", now: Date.now() });
+      }}
     />
   );
 }
