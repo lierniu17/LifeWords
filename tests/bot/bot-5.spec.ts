@@ -42,7 +42,7 @@ test("BOT-5 — 20-minute wrap-up finishes the unit; spoken fatigue ends at once
 
   await expectGroupIntro(page, 3);
   await startGroup(page);
-  await page.getByRole("button", { name: "我念好了" }).click();
+  await clickMicOnce(page);
   await options(page).waitFor({ state: "visible" });
   expect(await progressLabel(page)).toContain("第 3 组 · 第 2/3 阶段 · 字 1/4");
 
@@ -61,9 +61,12 @@ test("BOT-5 — 20-minute wrap-up finishes the unit; spoken fatigue ends at once
   await page.getByTestId("real-interface").waitFor();
   await answerCorrect(page, "打");
   await answerCorrect(page, "打");
-  await page.getByRole("button", { name: "接着认" }).click();
 
-  await expect(page.getByRole("button", { name: "看看吧" })).toBeVisible();
+  // Word-complete auto-continues after 900ms; wrapUpRequested then sends the
+  // learner straight to the summary.
+  await expect(page.getByRole("button", { name: "看看吧" })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.getByRole("button", { name: "看看吧" }).click();
   const grid = litGrid(page);
   const lit = Number(await grid.getAttribute("data-count"));

@@ -119,9 +119,12 @@ test("denied microphone shows the tap fallback and skips the repeat stage", asyn
   await page.screenshot({ path: SHOT("AC-25-mic-denied-scene") });
   await expect(page.getByLabel("场景铺垫")).toBeVisible({ timeout: 20_000 });
 
-  // The probe is skipped when the mic is denied, so group 1 opens without a tap.
+  // The probe is skipped when the mic is denied; group 1 then opens on its
+  // doubled 6s window without a tap.
   await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "开始" }).click();
+  await page
+    .getByRole("button", { name: "开始跟读" })
+    .waitFor({ state: "visible", timeout: 20_000 });
 
   // Follow-along: pressing the mic fails, so the stage must move on instead of
   // staying stuck on "正在听".

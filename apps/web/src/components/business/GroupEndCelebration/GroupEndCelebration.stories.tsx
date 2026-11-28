@@ -33,6 +33,16 @@ export const AutoAdvance: Story = {
   },
 };
 
+// The session stage owns this clock so the spoken brake can pause it; the
+// component must not fire a second, un-pausable timer of its own.
+export const ExternalTimer: Story = {
+  args: { autoAdvanceMs: 100, externalTimer: true },
+  play: async ({ args }) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(args.onContinue).not.toHaveBeenCalled();
+  },
+};
+
 // AC-14: the group-end confirmation must read as clearly lighter than the full
 // session recap. The comparison is structural: md vs lg cards, no heading/CTA,
 // and a layout-coloured panel rather than the full white page.

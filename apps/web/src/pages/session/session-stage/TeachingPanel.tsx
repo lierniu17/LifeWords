@@ -68,11 +68,8 @@ export interface TeachingPanelProps {
   listening: boolean;
   voiceError: string | null;
   onRepeatToggle: () => void;
-  onRepeatConfirmed: () => void;
   onSelect: (word: string) => void;
   onVoiceConfirm: (accepted: boolean) => void;
-  onContinueAfterWord: () => void;
-  onContinueAfterStruggling: () => void;
 }
 
 function OptionNote() {
@@ -175,9 +172,6 @@ export function TeachingPanel(props: TeachingPanelProps) {
         ) : (
           <p className="type-body-lg text-neutral-text-secondary">这一组学完了。</p>
         )}
-        <Button size="lg" fullWidth onClick={props.onContinueAfterWord}>
-          接着认
-        </Button>
       </article>
     );
   }
@@ -196,9 +190,6 @@ export function TeachingPanel(props: TeachingPanelProps) {
         <p className="type-body-md text-neutral-text-secondary text-center">
           记为挣扎字，继续往下走。
         </p>
-        <Button size="lg" fullWidth onClick={props.onContinueAfterStruggling}>
-          看下一个字
-        </Button>
       </article>
     );
   }
@@ -216,17 +207,10 @@ export function TeachingPanel(props: TeachingPanelProps) {
         />
         {props.voiceError ? <Banner variant="degraded" message={props.voiceError} /> : null}
         <div className="flex flex-col items-center gap-xs">
-          <div className="flex items-center justify-center gap-sm">
-            <MicButton
-              listening={props.listening}
-              onToggle={props.onRepeatToggle}
-              activity="跟读"
-            />
-            <Button variant="ghost" size="md" onClick={props.onRepeatConfirmed}>
-              我念好了
-            </Button>
-          </div>
-          <p className="type-body-md text-neutral-text-secondary">听到别的也一样往下走</p>
+          <MicButton listening={props.listening} onToggle={props.onRepeatToggle} activity="跟读" />
+          <p className="type-body-md text-neutral-text-secondary">
+            听到别的也一样往下走；不说话，8 秒后也会继续
+          </p>
         </div>
       </div>
     );

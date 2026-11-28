@@ -39,12 +39,17 @@ export async function openScene(page: Page, request: APIRequestContext): Promise
 }
 
 export async function passPriming(page: Page): Promise<void> {
-  // Auto-waits until the priming line has finished (the button starts disabled).
-  await page.getByRole("button", { name: "准备好了" }).click();
+  // There is no confirmation button: the priming speech + familiarity probe
+  // finish, then the 3s window opens group 1 (6s if the mic is unavailable).
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 30_000 });
 }
 
 export async function startGroup(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "开始" }).click();
+  // The group intro advances by itself after 3s (6s without a mic); the
+  // microphone button is the signal that teaching has begun.
+  await page
+    .getByRole("button", { name: "开始跟读" })
+    .waitFor({ state: "visible", timeout: 20_000 });
 }
 
 export function options(page: Page) {
@@ -80,24 +85,26 @@ export async function answerCorrect(page: Page, word: string): Promise<void> {
   await feedback.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
 }
 
-export async function completeWord(page: Page, word: string, mic = false): Promise<void> {
-  if (mic) {
-    await clickMicOnce(page);
-    await options(page).waitFor({ state: "visible" });
-  } else {
-    await page.getByRole("button", { name: "我念好了" }).click();
-  }
+export async function completeWord(page: Page, word: string): Promise<void> {
+  // The repeat is now the microphone only; either an STT result or the 8s
+  // silence window moves to text_priority.
+  await clickMicOnce(page);
+  await options(page).waitFor({ state: "visible", timeout: 20_000 });
 
   await answerCorrect(page, word);
   await answerCorrect(page, word);
   await page.getByTestId("real-interface").waitFor({ state: "visible" });
   await answerCorrect(page, word);
   await answerCorrect(page, word);
-  await page.getByRole("button", { name: "接着认" }).click();
+
+  // Word-complete is a 900ms pane, then the next word (or the group end).
+  const complete = page.getByText("这个字学完了");
+  await complete.waitFor({ state: "visible", timeout: 15_000 });
+  await complete.waitFor({ state: "hidden", timeout: 15_000 });
 }
 
-export async function completeGroup(page: Page, words: string[], mic = false): Promise<void> {
-  for (const word of words) await completeWord(page, word, mic);
+export async function completeGroup(page: Page, words: string[]): Promise<void> {
+  for (const word of words) await completeWord(page, word);
 }
 
 export async function expectGroupIntro(page: Page, group: number): Promise<void> {

@@ -61,10 +61,12 @@ test("BOT-1 — full four-group session by tap and microphone, silent recap time
 
   await answerCorrect(page, GROUPS[0][0]);
   await answerCorrect(page, GROUPS[0][0]);
-  await page.getByRole("button", { name: "接着认" }).click();
+  const wordComplete = page.getByText("这个字学完了");
+  await wordComplete.waitFor({ state: "visible" });
+  await wordComplete.waitFor({ state: "hidden" });
 
   // Remaining words: microphone for the follow-along, taps for verification.
-  for (const word of GROUPS[0].slice(1)) await completeWord(page, word, true);
+  for (const word of GROUPS[0].slice(1)) await completeWord(page, word);
 
   // AC-14: lightweight group card, then automatic continuation (no tap).
   await expectGroupEnd(page, 1);
@@ -74,7 +76,7 @@ test("BOT-1 — full four-group session by tap and microphone, silent recap time
 
   for (let group = 2; group <= 4; group += 1) {
     await startGroup(page);
-    await completeGroup(page, GROUPS[group - 1], true);
+    await completeGroup(page, GROUPS[group - 1]);
     await expectGroupEnd(page, group);
     if (group < 4) await expectGroupIntro(page, group + 1);
   }

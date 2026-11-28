@@ -5,9 +5,10 @@
 // the scene, waits out priming, completes the first group through the real
 // routes, ends the session, and asserts that the summary contains lit cards.
 //
-// Voice is not exercised here (BOT-1..5 own that against the fake microphone).
-// Tapping plus the "我念好了" repeat confirmation are the same production paths
-// the UI uses; there is no test-only shortcut.
+// There are no text confirmation buttons to tap: priming, group intro, the
+// repeat turn and word-complete all advance on their own. The regression still
+// uses the real microphone for the repeat and the real candidate tiles for
+// verification; only the fake audio device differs from production.
 
 import { expect, test } from "@playwright/test";
 
@@ -30,22 +31,28 @@ test("select scene → prime → finish a group → summary has lit cards", asyn
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await page.getByRole("button", { name: /打电话/ }).click();
 
-  // Priming: the card is present, and "准备好了" stays disabled until the
-  // priming line has finished (AC-3 ordering, not a fixed sleep).
+  // Priming: the card is present; the speech + familiarity probe then open
+  // group 1 after their own 3s window (AC-3 ordering, not a fixed sleep here).
   await expect(page.getByLabel("场景铺垫")).toBeVisible();
-  const ready = page.getByRole("button", { name: "准备好了" });
-  await expect(ready).toBeEnabled({ timeout: 20_000 });
-  await ready.click();
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 30_000 });
 
-  // Group 1 intro, then the three words.
-  await page.getByRole("button", { name: "开始" }).click();
+  // Group 1 intro auto-starts; the microphone button is the teaching signal.
+  await page
+    .getByRole("button", { name: "开始跟读" })
+    .waitFor({ state: "visible", timeout: 20_000 });
 
   for (const word of WORDS) {
-    await page.getByRole("button", { name: "我念好了" }).click();
+    // Repeat is microphone-only. The result advances immediately; the 8s
+    // silence window is the no-input path.
+    await page.getByRole("button", { name: "开始跟读" }).click();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: "停止录音" }).click();
+    await page
+      .locator('fieldset[aria-label^="候选字"]')
+      .waitFor({ state: "visible", timeout: 20_000 });
 
     for (const stage of ["text_priority", "real_interface"] as const) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        await page.locator('fieldset[aria-label^="候选字"]').waitFor({ state: "visible" });
         await page.getByRole("button", { name: word, exact: true }).click();
         // Most attempts dwell on the feedback card; the word's final attempt
         // goes straight to the word-complete card.
@@ -64,7 +71,10 @@ test("select scene → prime → finish a group → summary has lit cards", asyn
       }
     }
 
-    await page.getByRole("button", { name: "接着认" }).click();
+    // Word-complete is a 900ms pane, not a button.
+    const complete = page.getByText("这个字学完了");
+    await complete.waitFor({ state: "visible" });
+    await complete.waitFor({ state: "hidden" });
   }
 
   // AC-14: the group-end confirmation is lightweight and advances by itself.
@@ -72,8 +82,8 @@ test("select scene → prime → finish a group → summary has lit cards", asyn
   await expect(groupEnd).toBeVisible();
   await expect(groupEnd.getByTestId("auto-continue")).toBeVisible();
 
-  // Group 2 opens on its own ~2s later; end there. The learner's lit set must
-  // already include the first group.
+  // Group 2 opens on its own; end there with the retained fatigue icon. The
+  // learner's lit set must already include the first group.
   await expect(page.getByLabel("第 2 组开场")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "累了，先到这" }).click();
 

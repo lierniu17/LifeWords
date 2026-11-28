@@ -4,9 +4,15 @@
 // three and the teaching card floating on it. At 1280+ the same state becomes
 // the wireframe's three-column desktop layout (call screen | card | today's lit
 // rail). No second set of components: the breakpoint only rearranges them.
+//
+// Progression is automatic. This component only renders the retained icon
+// controls: the fatigue exit (bottom-right), the manual "我自己来" fallback
+// (bottom-left, shown when the mic is unavailable), and the static brake
+// indicator ("好，我等你") — never a countdown.
 
 import type { GroupIndex } from "@app/shared";
-import { Button } from "../../../components/basics/Button/Button.tsx";
+import type { ReactNode } from "react";
+import { FiCoffee, FiPauseCircle, FiPlay } from "react-icons/fi";
 import { GroupEndCelebration } from "../../../components/business/GroupEndCelebration/GroupEndCelebration.tsx";
 import { GroupIntro } from "../../../components/business/GroupIntro/GroupIntro.tsx";
 import { ResumeCard } from "../../../components/business/ResumeCard/ResumeCard.tsx";
@@ -32,23 +38,51 @@ function backgroundDimmed(state: SessionEngineState): boolean {
 
 export interface SessionStageProps {
   state: SessionEngineState;
-  primingReady: boolean;
   /** Appended when the scene-familiarity probe answers "not familiar". */
   primingNotice?: string | null;
+  /** Static brake state; no countdown, no numbers. */
+  brakeNotice?: string | null;
+  /** The mic is unavailable: show the manual "我自己来" control. */
+  showManualAdvance?: boolean;
   listening: boolean;
   voiceError: string | null;
   audioPlaying: boolean;
-  onStartPriming: () => void;
-  onStartGroup: () => void;
+  onManualAdvance: () => void;
   onRepeatToggle: () => void;
-  onRepeatConfirmed: () => void;
   onSelect: (word: string) => void;
   onVoiceConfirm: (accepted: boolean) => void;
-  onContinueAfterWord: () => void;
-  onContinueAfterStruggling: () => void;
   onContinueAfterGroup: () => void;
   onResume: () => void;
   onFatigue: () => void;
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+  className,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-variant="icon"
+      onClick={onClick}
+      className={[
+        "inline-flex size-16 items-center justify-center rounded-full border-2",
+        "transition-transform duration-200 active:scale-[0.98]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-6",
+        className,
+      ].join(" ")}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function SessionStage(props: SessionStageProps) {
@@ -83,9 +117,6 @@ export function SessionStage(props: SessionStageProps) {
               {props.primingNotice}
             </p>
           ) : null}
-          <Button size="lg" fullWidth disabled={!props.primingReady} onClick={props.onStartPriming}>
-            准备好了
-          </Button>
         </div>
       );
     }
@@ -96,7 +127,6 @@ export function SessionStage(props: SessionStageProps) {
           groupIndex={state.groupIndex}
           words={groupWordList(state.groupIndex)}
           description={GROUP_DESCRIPTIONS[state.groupIndex]}
-          onStart={props.onStartGroup}
         />
       );
     }
@@ -107,6 +137,7 @@ export function SessionStage(props: SessionStageProps) {
           groupIndex={state.groupIndex}
           words={litWordsInGroup(state)}
           autoAdvanceMs={2000}
+          externalTimer
           onContinue={props.onContinueAfterGroup}
         />
       );
@@ -119,11 +150,8 @@ export function SessionStage(props: SessionStageProps) {
           listening={props.listening}
           voiceError={props.voiceError}
           onRepeatToggle={props.onRepeatToggle}
-          onRepeatConfirmed={props.onRepeatConfirmed}
           onSelect={props.onSelect}
           onVoiceConfirm={props.onVoiceConfirm}
-          onContinueAfterWord={props.onContinueAfterWord}
-          onContinueAfterStruggling={props.onContinueAfterStruggling}
         />
       );
     }
@@ -143,11 +171,38 @@ export function SessionStage(props: SessionStageProps) {
       <div className="-mt-xxl mx-auto flex w-full max-w-[390px] min-w-0 flex-col gap-sm xl:mt-0 xl:max-w-none">
         {card}
 
+        {props.brakeNotice ? (
+          <p
+            data-testid="brake-notice"
+            role="status"
+            className="type-body-lg text-neutral-text-primary flex items-center justify-center gap-xs text-center"
+          >
+            <FiPauseCircle aria-hidden="true" />
+            {props.brakeNotice}
+          </p>
+        ) : null}
+
+        {props.showManualAdvance ? (
+          <div className="fixed bottom-md left-md z-30">
+            <IconButton
+              label="我自己来"
+              onClick={props.onManualAdvance}
+              className="border-neutral-text-primary bg-neutral-bg-container text-neutral-text-primary"
+            >
+              <FiPlay aria-hidden="true" className="text-2xl" />
+            </IconButton>
+          </div>
+        ) : null}
+
         {state.phase === "teaching" || state.phase === "group_intro" ? (
-          <div className="flex justify-center">
-            <Button variant="ghost" size="md" onClick={props.onFatigue}>
-              累了，先到这
-            </Button>
+          <div className="fixed right-md bottom-md z-30">
+            <IconButton
+              label="累了，先到这"
+              onClick={props.onFatigue}
+              className="border-neutral-text-primary bg-neutral-bg-container text-neutral-text-primary"
+            >
+              <FiCoffee aria-hidden="true" className="text-2xl" />
+            </IconButton>
           </div>
         ) : null}
       </div>

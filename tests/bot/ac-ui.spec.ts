@@ -125,8 +125,10 @@ test("AC-UI-1..8 — real page at 390 / 320 / 1280", async ({ page, request }) =
   await page.getByRole("button", { name: /打电话/ }).click();
   await expect(page.getByLabel("场景铺垫")).toBeVisible();
   await page.screenshot({ path: SHOT("AC-UI-390-priming") });
-  await page.getByRole("button", { name: "准备好了" }).click();
-  await page.getByRole("button", { name: "开始" }).click();
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("button", { name: "开始跟读" })
+    .waitFor({ state: "visible", timeout: 20_000 });
   await expect(page.getByTestId("target-word")).toBeVisible();
   await page.screenshot({ path: SHOT("AC-UI-390-icon-guided") });
 
@@ -211,10 +213,13 @@ test("AC-UI-1..8 — real page at 390 / 320 / 1280", async ({ page, request }) =
   expect(mic?.width).toBeCloseTo(80, 0);
   expect(mic?.height).toBeCloseTo(80, 0);
 
-  await page.getByRole("button", { name: "我念好了" }).click();
-  // The repeat turn is persisted before the stage moves; wait for the options
-  // rather than measuring the previous screen.
-  await page.locator('fieldset[aria-label^="候选字"]').waitFor({ state: "visible" });
+  // The repeat is microphone-only now; a result advances to text_priority.
+  await page.getByRole("button", { name: "开始跟读" }).click();
+  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "停止录音" }).click();
+  await page
+    .locator('fieldset[aria-label^="候选字"]')
+    .waitFor({ state: "visible", timeout: 20_000 });
   const optionBoxes = await page
     .locator('fieldset[aria-label^="候选字"] button')
     .evaluateAll((nodes) =>
@@ -343,15 +348,24 @@ test("AC-UI-1..8 — real page at 390 / 320 / 1280", async ({ page, request }) =
   await page.getByTestId("real-interface").waitFor();
   await answerCorrect(target);
   await answerCorrect(target);
-  await page.getByRole("button", { name: "接着认" }).click();
+  const wordComplete = page.getByText("这个字学完了");
+  await wordComplete.waitFor({ state: "visible" });
+  await wordComplete.waitFor({ state: "hidden" });
   for (const word of ["妈", "家"]) {
-    await page.getByRole("button", { name: "我念好了" }).click();
+    await page.getByRole("button", { name: "开始跟读" }).click();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: "停止录音" }).click();
+    await page.locator('fieldset[aria-label^="候选字"]').waitFor({
+      state: "visible",
+      timeout: 20_000,
+    });
     await answerCorrect(word);
     await answerCorrect(word);
     await page.getByTestId("real-interface").waitFor();
     await answerCorrect(word);
     await answerCorrect(word);
-    await page.getByRole("button", { name: "接着认" }).click();
+    await wordComplete.waitFor({ state: "visible" });
+    await wordComplete.waitFor({ state: "hidden" });
   }
   const groupEnd = page.getByLabel("第 1 组结束");
   await expect(groupEnd).toBeVisible();

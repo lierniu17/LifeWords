@@ -7,8 +7,8 @@
 // reassurance sentence. A denied or unavailable microphone skips the probe and
 // lets the lesson start — it never blocks and never shows an error.
 //
-// The user can still tap "准备好了" while the probe is running; that unmounts
-// the window and cancels the recording.
+// The probe window is fixed at 8s; leaving the stage cancels the recording and
+// releases the microphone, so no confirmation control is needed.
 
 import { useEffect, useRef } from "react";
 import { postPrimingIntent } from "../api/priming-intent.ts";

@@ -2,11 +2,10 @@
 //
 // Every lit word is shown at the large size. There is deliberately no "where
 // next" choice and no suggestion that anything is unfinished. The optional
-// replay callback exists so the page can start the spoken review; the component
-// itself never plays audio.
+// replay control is an ICON at the bottom-right; its spoken explanation says so,
+// and the voice-command listener also accepts "再听一遍".
 
-import { FiVolume2 } from "react-icons/fi";
-import { Button } from "../../basics/Button/Button.tsx";
+import { FiRotateCcw } from "react-icons/fi";
 import { WordCard } from "../../composites/WordCard/WordCard.tsx";
 
 export interface SessionSummaryGridProps {
@@ -23,7 +22,9 @@ export function SessionSummaryGrid({
   onReplay,
   className,
 }: SessionSummaryGridProps) {
-  const cue = `今天点亮了 ${words.length} 个字：${words.join("、")}`;
+  const cue = `今天点亮了 ${words.length} 个字：${words.join("、")}${
+    onReplay ? "。想再听一遍，就说再听一遍，或者点右下角那个。" : ""
+  }`;
 
   return (
     <section
@@ -43,11 +44,15 @@ export function SessionSummaryGrid({
       </ul>
 
       {onReplay ? (
-        <div>
-          <Button variant="ghost" size="md" icon={<FiVolume2 />} onClick={onReplay}>
-            再听一遍
-          </Button>
-        </div>
+        <button
+          type="button"
+          aria-label="再听一遍"
+          data-variant="icon"
+          onClick={onReplay}
+          className="border-neutral-text-primary bg-neutral-bg-container text-neutral-text-primary fixed right-md bottom-md z-30 inline-flex size-16 items-center justify-center rounded-full border-2 transition-transform duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-6"
+        >
+          <FiRotateCcw aria-hidden="true" className="text-2xl" />
+        </button>
       ) : null}
 
       <p className="sr-only" role="status" aria-live="polite" data-voice-cue={cue}>

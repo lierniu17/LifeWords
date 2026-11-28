@@ -80,7 +80,7 @@ test("BOT-3 — barge-in, hold-on phrase, STT outage, cached TTS line", async ({
   // AC-18: "hold on" keeps the floor; no evidence, no stage change.
   await configureVoice(request, { stt: { transcript: "等一下", confidence: 0.95 } });
   await clickMicOnce(page);
-  await expect(page.getByText("好，我等你。")).toBeVisible();
+  await expect(page.getByTestId("brake-notice")).toHaveText("好，我等你");
   expect(await progressLabel(page)).toContain("第 1 组 · 第 1/3 阶段");
   await expect(page.getByRole("button", { name: "开始跟读" })).toBeVisible();
   await page.screenshot({ path: SHOT("BOT-3-02-hold-on") });
@@ -96,7 +96,9 @@ test("BOT-3 — barge-in, hold-on phrase, STT outage, cached TTS line", async ({
     .poll(async () => progressLabel(page), { timeout: 15_000 })
     .toContain("第 1 组 · 第 2/3 阶段 · 字 1/3");
   await page.screenshot({ path: SHOT("BOT-3-03-stt-outage") });
-  await configureVoice(request, { stt: { failure: "none" }, tts: { failure: "none" } });
+  // Reset the transcript to a normal answer as well as the outage flags: the
+  // background listener must not keep hearing the earlier "等一下" and brake.
+  await configureVoice(request, { stt: { transcript: "接" }, tts: { failure: "none" } });
 
   // Finish 谁 (the STT outage only ended its follow-along) so the next
   // follow-along starts on 妈.
@@ -105,7 +107,9 @@ test("BOT-3 — barge-in, hold-on phrase, STT outage, cached TTS line", async ({
   await page.getByTestId("real-interface").waitFor();
   await answerCorrect(page, "谁");
   await answerCorrect(page, "谁");
-  await page.getByRole("button", { name: "接着认" }).click();
+  const complete = page.getByText("这个字学完了");
+  await complete.waitFor({ state: "visible" });
+  await complete.waitFor({ state: "hidden" });
 
   // AC-25: live TTS is down, so the pre-synthesised transition line is used.
   await configureVoice(request, {

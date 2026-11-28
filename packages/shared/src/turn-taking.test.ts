@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BARGE_IN,
+  containsDelayPhrase,
   DELAY_PHRASES,
   decideResumeAfterInterruption,
   decideTurnEnd,
@@ -31,6 +32,18 @@ describe("endsWithDelayPhrase (AC-18)", () => {
     expect(endsWithDelayPhrase("")).toBe(false);
     expect(endsWithDelayPhrase("我知道")).toBe(false);
     expect(endsWithDelayPhrase("这是谁")).toBe(false);
+  });
+});
+
+describe("containsDelayPhrase (voice commands)", () => {
+  it("matches a hold-on phrase anywhere in the utterance", () => {
+    expect(containsDelayPhrase("等一下，再听一遍")).toBe(true);
+    expect(containsDelayPhrase("嗯，我看看。")).toBe(true);
+  });
+
+  it("ignores ordinary speech and empty input", () => {
+    expect(containsDelayPhrase("再听一遍")).toBe(false);
+    expect(containsDelayPhrase("")).toBe(false);
   });
 });
 
