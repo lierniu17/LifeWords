@@ -33,6 +33,8 @@ function backgroundDimmed(state: SessionEngineState): boolean {
 export interface SessionStageProps {
   state: SessionEngineState;
   primingReady: boolean;
+  /** Appended when the scene-familiarity probe answers "not familiar". */
+  primingNotice?: string | null;
   listening: boolean;
   voiceError: string | null;
   audioPlaying: boolean;
@@ -73,6 +75,14 @@ export function SessionStage(props: SessionStageProps) {
             audioPlaying={props.audioPlaying}
             prompt="这是有人打电话给你。「您平时自己打电话吗？」说是 / 不是都可以，不影响后面。"
           />
+          {props.primingNotice ? (
+            <p
+              data-testid="priming-unfamiliar-note"
+              className="type-body-lg text-neutral-text-primary text-center"
+            >
+              {props.primingNotice}
+            </p>
+          ) : null}
           <Button size="lg" fullWidth disabled={!props.primingReady} onClick={props.onStartPriming}>
             准备好了
           </Button>

@@ -68,6 +68,39 @@ test("the permission sentence is visible before the browser prompt", async ({ pa
   await expect(note).toHaveCount(0);
 });
 
+test("scene familiarity: a familiar answer starts group 1 without a tap", async ({
+  page,
+  request,
+}) => {
+  await reset(request);
+  await configureVoice(request, { stt: { transcript: "会", confidence: 0.95 } });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /打电话/ }).click();
+
+  // The 8-second probe hears "会" and advances on its own.
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("priming-unfamiliar-note")).toHaveCount(0);
+  await page.screenshot({ path: SHOT("PRIMING-probe-familiar") });
+});
+
+test("scene familiarity: an unfamiliar answer appends the reassurance line", async ({
+  page,
+  request,
+}) => {
+  await reset(request);
+  await configureVoice(request, { stt: { transcript: "不会", confidence: 0.95 } });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /打电话/ }).click();
+
+  const note = page.getByTestId("priming-unfamiliar-note");
+  await expect(note).toHaveText("不着急，我们慢慢来", { timeout: 30_000 });
+  await page.screenshot({ path: SHOT("PRIMING-probe-unfamiliar") });
+  // After speaking the line, the normal priming flow continues to group 1.
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 20_000 });
+});
+
 test("denied microphone shows the tap fallback and skips the repeat stage", async ({
   page,
   request,
@@ -86,7 +119,8 @@ test("denied microphone shows the tap fallback and skips the repeat stage", asyn
   await page.screenshot({ path: SHOT("AC-25-mic-denied-scene") });
   await expect(page.getByLabel("场景铺垫")).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole("button", { name: "准备好了" }).click();
+  // The probe is skipped when the mic is denied, so group 1 opens without a tap.
+  await expect(page.getByLabel("第 1 组开场")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "开始" }).click();
 
   // Follow-along: pressing the mic fails, so the stage must move on instead of

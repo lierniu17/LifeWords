@@ -132,6 +132,7 @@ export function TeachingPanel(props: TeachingPanelProps) {
     );
   }
 
+  // 验证环节一期只做点击，此视图待验证语音接入后启用。
   if (state.view === "confirm") {
     return (
       <article

@@ -11,6 +11,7 @@ import type { SessionAction, SessionEngineState } from "../../../lib/session-eng
 import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
+import { usePrimingProbe } from "../../../lib/use-priming-probe.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
@@ -23,6 +24,7 @@ export interface SessionStageModuleProps {
 }
 
 const FEEDBACK_DWELL_MS = 900;
+const PRIMING_UNFAMILIAR_MESSAGE = "不着急，我们慢慢来";
 
 export function SessionStageModule({ learnerId, state, dispatch }: SessionStageModuleProps) {
   // Priming readiness is scoped to the session id, so a new session must wait
@@ -100,6 +102,41 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // replayed (useScriptedSpeech.stop clears its timer without bumping
   // generation).
   useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
+
+  // Scene familiarity probe. It only chooses whether to append one sentence;
+  // it never writes evidence or blocks the "准备好了" button.
+  const [primingNotice, setPrimingNotice] = useState<string | null>(null);
+  usePrimingProbe({
+    enabled: state.phase === "priming" && primingReady,
+    learnerId,
+    sessionId: state.sessionId,
+    onResult: (result) => {
+      if (result === "unfamiliar") {
+        setPrimingNotice(PRIMING_UNFAMILIAR_MESSAGE);
+        return;
+      }
+      dispatch({ type: "primingDone", now: Date.now() });
+    },
+  });
+
+  // The reassurance line is spoken separately: changing the main `audioText`
+  // would replay the whole priming script.
+  const primingNoticeSpeech = useScriptedSpeech(primingNotice ?? "", {
+    auto: false,
+    onDone: () => {
+      if (primingNotice) dispatch({ type: "primingDone", now: Date.now() });
+    },
+  });
+  const replayPrimingNotice = primingNoticeSpeech.replay;
+  useEffect(() => {
+    if (primingNotice) replayPrimingNotice();
+  }, [primingNotice, replayPrimingNotice]);
+
+  // Leaving priming (manual skip or auto-advance) silences the reassurance line
+  // so it cannot overlap the group-intro speech.
+  useEffect(() => {
+    if (state.phase !== "priming" && primingNotice !== null) setPrimingNotice(null);
+  }, [state.phase, primingNotice]);
 
   // Correct-answer feedback is a short, self-dismissing confirmation; wrong
   // answers stay on the fallback screen until the learner acts.
@@ -182,6 +219,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     <SessionStage
       state={state}
       primingReady={primingReady}
+      primingNotice={primingNotice}
       listening={voice.listening}
       voiceError={voice.error ?? voiceNotice ?? syncError}
       audioPlaying={speech.playing && (state.phase === "priming" || state.phase === "teaching")}
