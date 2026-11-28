@@ -9,11 +9,11 @@ import { MAX_TURN_WAIT_MS } from "@app/shared";
 import type { Dispatch } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { useEndSession } from "../../../api/sessions.ts";
-import type { VoiceCommand } from "../../../api/voice-command.ts";
 import type { SessionAction, SessionEngineState } from "../../../lib/session-engine-types.ts";
 import { recapWord } from "../../../lib/session-selectors.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { useVoiceCommands } from "../../../lib/use-voice-commands.ts";
+import { resolveVoiceWindows } from "../../../lib/voice-window.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionEnd } from "./SessionEnd.tsx";
 
@@ -54,9 +54,7 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
   // The retained icons are explained by voice: "右下角那个". The summary's
   // replay and the recap's direct exit are the only explicit controls here.
   const summaryInstruction = useScriptedSpeech(
-    state.phase === "summary" && state.summaryStep === "grid"
-      ? "想再听一遍，就说再听一遍，或者点右下角那个。"
-      : "",
+    state.phase === "summary" && state.summaryStep === "grid" ? "想再听一遍，点右下角那个。" : "",
   );
   const recapInstruction = useScriptedSpeech(
     state.phase === "recap" ? "最后一个字，念不出来也没关系。想直接结束，点右下角那个。" : "",
@@ -72,16 +70,22 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
     },
   });
 
-  // "再听一遍" works by voice as well as by the bottom-right icon.
+  // Same mic-window rule as the teaching stage: the mic is held while an
+  // instruction or the spoken recap is playing, and released for the static
+  // summary/recap that waits for a tap. There is no countdown here, so no
+  // command clips are classified; "再听一遍" is the bottom-right icon.
+  const agentSpeaking = summaryInstruction.playing || recapInstruction.playing || recap.playing;
+  const voiceWindows = resolveVoiceWindows({ agentSpeaking, autoWindowActive: false });
+
   useVoiceCommands({
-    enabled: state.phase === "summary" || state.phase === "recap",
-    suspended: voice.listening || summaryInstruction.playing || recapInstruction.playing,
+    enabled: voiceWindows.mic,
+    commandsActive: voiceWindows.commands,
+    suspended: voice.listening,
     learnerId,
     sessionId: state.sessionId,
     context: state.phase === "recap" ? "recap" : "summary",
-    onCommand: (command: VoiceCommand) => {
-      if (command === "replay") recap.replay();
-      // The session is already ending; wait/fatigue have no further action here.
+    onCommand: () => {
+      // Commands are muted outside the countdown windows.
     },
   });
 
