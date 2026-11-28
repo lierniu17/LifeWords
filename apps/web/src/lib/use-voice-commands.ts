@@ -1,6 +1,13 @@
 // Voice-command listener: the brake ("等一下"), the fatigue exit and the
 // spoken replay.
 //
+// The caller owns the windows (see `voice-window.ts`): the mic is acquired only
+// while the agent speaks or an auto-advance countdown runs. During agent speech
+// the mic is HELD but the VAD is off — the barge-in hook owns interruption and
+// the agent's own teaching line must never be classified as a command. The
+// classifier runs only in the silent countdown window, the window in which
+// "等一下" can brake.
+//
 // It is an event listener, not a turn: the analyser looks for energy in the
 // speech band (500–3000 Hz), records only when someone actually speaks, and
 // posts one short clip to the Bridge's pure classifier. The E2E fake device is
@@ -10,7 +17,7 @@
 // While it hears speech it immediately calls `onVoiceActive`; the caller pauses
 // any auto-advance timer at that moment, before the STT result arrives. A
 // "wait" result keeps the pause; "none" resumes; "fatigue"/"replay" are actions.
-// The listener is suspended while the push-to-talk recorder owns the mic.
+// The listener is closed while the push-to-talk recorder owns the mic.
 
 import { useCallback, useEffect, useRef } from "react";
 import { postVoiceCommand, type VoiceCommand } from "../api/voice-command.ts";
@@ -25,7 +32,14 @@ const SILENCE_END_MS = 1_200;
 const MAX_UTTERANCE_MS = 5_000;
 
 export interface UseVoiceCommandsOptions {
+  /** The mic window: the caller computes `agent speaking || countdown`. */
   enabled: boolean;
+  /**
+   * The narrower classifier window: a countdown that is not overlapped by the
+   * agent's own voice. While false the mic is held but no clip is recorded, so
+   * agent speech cannot become a command.
+   */
+  commandsActive?: boolean;
   /** True while the push-to-talk button is recording; the listener yields. */
   suspended?: boolean;
   learnerId: string;
@@ -43,7 +57,16 @@ export interface UseVoiceCommandsOptions {
 }
 
 export function useVoiceCommands(options: UseVoiceCommandsOptions): void {
-  const { enabled, suspended = false, learnerId, sessionId, context } = options;
+  const {
+    enabled,
+    commandsActive = true,
+    suspended = false,
+    learnerId,
+    sessionId,
+    context,
+  } = options;
+  const commandsActiveRef = useRef(commandsActive);
+  commandsActiveRef.current = commandsActive;
   const onVoiceActiveRef = useRef(options.onVoiceActive);
   onVoiceActiveRef.current = options.onVoiceActive;
   const onVoiceEndRef = useRef(options.onVoiceEnd);
@@ -154,6 +177,15 @@ export function useVoiceCommands(options: UseVoiceCommandsOptions): void {
 
       const timer = setInterval(() => {
         if (cancelled) return;
+        const commandsActiveNow = commandsActiveRef.current;
+        // Hold-only window (agent speech): keep the mic live, sample nothing.
+        // A clip already in flight still finishes so a brake said just before
+        // the countdown ended is not lost.
+        if (!commandsActiveNow && !recorder) {
+          voiceMs = 0;
+          return;
+        }
+
         analyser.getByteFrequencyData(bins);
         let sum = 0;
         for (let index = startBin; index <= endBin; index += 1) sum += bins[index] ?? 0;
@@ -171,6 +203,8 @@ export function useVoiceCommands(options: UseVoiceCommandsOptions): void {
           }
           return;
         }
+
+        if (!commandsActiveNow) return;
 
         if (bandAverage >= BAND_THRESHOLD) {
           voiceMs += SAMPLE_INTERVAL_MS;

@@ -14,9 +14,11 @@ import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useAutoAdvance } from "../../../lib/use-auto-advance.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
+import { useInterruptBrake } from "../../../lib/use-interrupt-brake.ts";
 import { usePrimingProbe } from "../../../lib/use-priming-probe.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { useVoiceCommands } from "../../../lib/use-voice-commands.ts";
+import { resolveVoiceWindows } from "../../../lib/voice-window.ts";
 import { MIC_UNAVAILABLE_MESSAGE } from "../../../voice/mic-permission.ts";
 import { useVoiceInput } from "../voice-input/index.ts";
 import { SessionStage } from "./SessionStage.tsx";
@@ -52,9 +54,6 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   const [primingNoticeDone, setPrimingNoticeDone] = useState(false);
   const [micUnavailable, setMicUnavailable] = useState(false);
   const [manualAdvance, setManualAdvance] = useState(false);
-  // A transient pause while the listener is capturing speech. It is released
-  // when the clip ends or is cancelled; only a `wait` result becomes sticky.
-  const [voiceActive, setVoiceActive] = useState(false);
   const [brakePaused, setBrakePaused] = useState(false);
   const [brakeNotice, setBrakeNotice] = useState<string | null>(null);
   const stateRef = useRef(state);
@@ -95,7 +94,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     if (state.phase === "priming") return state.primingText ?? "";
     if (state.phase === "group_intro") {
       const base = `第 ${state.groupIndex} 组，${state.groupIndex === 1 ? "三个" : "四个"}字。`;
-      return state.groupIndex === 1 ? `${base} 累了就说累了，或者点右下角那个。` : base;
+      return state.groupIndex === 1 ? `${base} 累了就点右下角那个。` : base;
     }
     if (state.phase === "group_complete") {
       return `第 ${state.groupIndex} 组学完了，马上继续。`;
@@ -120,10 +119,17 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  const interrupt = useInterruptBrake();
+
   // AC-19: speaking over a line stops it; the interrupted line is never
   // replayed (useScriptedSpeech.stop clears its timer without bumping
-  // generation).
-  useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
+  // generation). Stopping is not enough: the learner asked for time, so the
+  // progression pauses too, and the post-interrupt grace opens the classifier.
+  const handleBargeIn = (): void => {
+    interrupt.onBargeIn();
+    speech.stop();
+  };
+  useBargeIn({ active: speech.playing, onInterrupt: handleBargeIn });
 
   // Scene familiarity probe. It only chooses whether to append one sentence;
   // it never writes evidence and never blocks the auto-advance.
@@ -246,39 +252,6 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
-  // A persistent, speech-band-gated command listener. It pauses an active
-  // auto-advance on the first detected voice (brake), and maps 累了/再听一遍
-  // to the same actions as the icons. It yields while the push-to-talk
-  // recorder or the priming probe owns the mic.
-  useVoiceCommands({
-    enabled:
-      state.phase === "priming" ||
-      state.phase === "group_intro" ||
-      state.phase === "teaching" ||
-      state.phase === "group_complete",
-    suspended:
-      voice.listening ||
-      speech.playing ||
-      primingNoticeSpeech.playing ||
-      (state.phase === "priming" && primingReady && !primingProbeDone),
-    learnerId,
-    sessionId: state.sessionId,
-    context: "session",
-    onVoiceActive: () => setVoiceActive(true),
-    onVoiceEnd: () => setVoiceActive(false),
-    onCommand: (command: VoiceCommand) => {
-      setVoiceActive(false);
-      if (command === "wait") {
-        setBrakePaused(true);
-        setBrakeNotice(BRAKE_MESSAGE);
-        return;
-      }
-      clearBrake();
-      if (command === "fatigue") dispatch({ type: "fatigue", now: Date.now() });
-      // "replay" has no target in the teaching stage; the summary owns it.
-    },
-  });
-
   // Which step is currently on an auto-advance clock? Every progression step,
   // including the pre-existing 2-second group-end card, shares this one, so a
   // spoken 「等一下」 pauses whatever is running. The intro, repeat and group-end
@@ -333,13 +306,51 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     }
     return null;
   })();
+
+  // Mic window = agent speaking OR a countdown running. It is one acquisition:
+  // the speech→countdown handoff never releases the stream, so the mic
+  // indicator does not blink and a "等一下" said at the boundary is still
+  // heard. The classifier itself runs only in the countdown; during agent
+  // speech the mic is held for AC-19 and muted for commands, so the agent's
+  // own teaching line cannot become a command.
+  const agentSpeaking = speech.playing || primingNoticeSpeech.playing;
+  const autoWindowActive = autoStep !== null && !manualAdvance;
+  const voiceWindows = resolveVoiceWindows({
+    agentSpeaking,
+    autoWindowActive,
+    postInterrupt: interrupt.postInterrupt,
+  });
+
+  useVoiceCommands({
+    enabled: voiceWindows.mic,
+    commandsActive: voiceWindows.commands,
+    suspended: voice.listening || (state.phase === "priming" && primingReady && !primingProbeDone),
+    learnerId,
+    sessionId: state.sessionId,
+    context: "session",
+    onVoiceActive: interrupt.onVoiceActive,
+    onVoiceEnd: interrupt.onVoiceEnd,
+    onCommand: (command: VoiceCommand) => {
+      if (command === "wait") {
+        interrupt.onWait();
+        setBrakePaused(true);
+        setBrakeNotice(BRAKE_MESSAGE);
+        return;
+      }
+      interrupt.onOther();
+      clearBrake();
+      if (command === "fatigue") dispatch({ type: "fatigue", now: Date.now() });
+      // "replay" has no target in the teaching stage; the summary owns it.
+    },
+  });
+
   const durationScale = micUnavailable ? 2 : 1;
 
   useAutoAdvance({
     key: autoStep?.key ?? "idle",
     durationMs: (autoStep?.duration ?? 0) * durationScale,
-    enabled: autoStep !== null && !manualAdvance,
-    paused: brakePaused || voiceActive || (autoStep?.pausedExtra ?? false),
+    enabled: autoWindowActive,
+    paused: brakePaused || interrupt.voiceActive || (autoStep?.pausedExtra ?? false),
     onAdvance: autoStep?.action ?? (() => {}),
   });
 

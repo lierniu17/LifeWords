@@ -2,8 +2,7 @@
 //
 // Every lit word is shown at the large size. There is deliberately no "where
 // next" choice and no suggestion that anything is unfinished. The optional
-// replay control is an ICON at the bottom-right; its spoken explanation says so,
-// and the voice-command listener also accepts "再听一遍".
+// replay control is an ICON at the bottom-right; its spoken explanation says so.
 
 import { FiRotateCcw } from "react-icons/fi";
 import { WordCard } from "../../composites/WordCard/WordCard.tsx";
@@ -23,7 +22,7 @@ export function SessionSummaryGrid({
   className,
 }: SessionSummaryGridProps) {
   const cue = `今天点亮了 ${words.length} 个字：${words.join("、")}${
-    onReplay ? "。想再听一遍，就说再听一遍，或者点右下角那个。" : ""
+    onReplay ? "。想再听一遍，点右下角那个。" : ""
   }`;
 
   return (
