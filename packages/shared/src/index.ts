@@ -14,6 +14,7 @@ export * from "./fallback.ts";
 export * from "./familiarity.ts";
 export * from "./limits.ts";
 export * from "./repeat-turn.ts";
+export * from "./spoken-answer.ts";
 export * from "./stage.ts";
 export * from "./summary.ts";
 export * from "./turn-taking.ts";
