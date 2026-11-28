@@ -14,6 +14,7 @@ import { sessionLimitReached } from "../../../lib/session-persistence.ts";
 import { currentWord, spokenPromptText } from "../../../lib/session-selectors.ts";
 import { useAutoAdvance } from "../../../lib/use-auto-advance.ts";
 import { useBargeIn } from "../../../lib/use-barge-in.ts";
+import { useInterruptBrake } from "../../../lib/use-interrupt-brake.ts";
 import { usePrimingProbe } from "../../../lib/use-priming-probe.ts";
 import { useScriptedSpeech } from "../../../lib/use-scripted-speech.ts";
 import { useVoiceCommands } from "../../../lib/use-voice-commands.ts";
@@ -53,9 +54,6 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   const [primingNoticeDone, setPrimingNoticeDone] = useState(false);
   const [micUnavailable, setMicUnavailable] = useState(false);
   const [manualAdvance, setManualAdvance] = useState(false);
-  // A transient pause while the listener is capturing speech. It is released
-  // when the clip ends or is cancelled; only a `wait` result becomes sticky.
-  const [voiceActive, setVoiceActive] = useState(false);
   const [brakePaused, setBrakePaused] = useState(false);
   const [brakeNotice, setBrakeNotice] = useState<string | null>(null);
   const stateRef = useRef(state);
@@ -121,10 +119,17 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     },
   });
 
+  const interrupt = useInterruptBrake();
+
   // AC-19: speaking over a line stops it; the interrupted line is never
   // replayed (useScriptedSpeech.stop clears its timer without bumping
-  // generation).
-  useBargeIn({ active: speech.playing, onInterrupt: speech.stop });
+  // generation). Stopping is not enough: the learner asked for time, so the
+  // progression pauses too, and the post-interrupt grace opens the classifier.
+  const handleBargeIn = (): void => {
+    interrupt.onBargeIn();
+    speech.stop();
+  };
+  useBargeIn({ active: speech.playing, onInterrupt: handleBargeIn });
 
   // Scene familiarity probe. It only chooses whether to append one sentence;
   // it never writes evidence and never blocks the auto-advance.
@@ -310,7 +315,11 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // own teaching line cannot become a command.
   const agentSpeaking = speech.playing || primingNoticeSpeech.playing;
   const autoWindowActive = autoStep !== null && !manualAdvance;
-  const voiceWindows = resolveVoiceWindows({ agentSpeaking, autoWindowActive });
+  const voiceWindows = resolveVoiceWindows({
+    agentSpeaking,
+    autoWindowActive,
+    postInterrupt: interrupt.postInterrupt,
+  });
 
   useVoiceCommands({
     enabled: voiceWindows.mic,
@@ -319,15 +328,16 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     learnerId,
     sessionId: state.sessionId,
     context: "session",
-    onVoiceActive: () => setVoiceActive(true),
-    onVoiceEnd: () => setVoiceActive(false),
+    onVoiceActive: interrupt.onVoiceActive,
+    onVoiceEnd: interrupt.onVoiceEnd,
     onCommand: (command: VoiceCommand) => {
-      setVoiceActive(false);
       if (command === "wait") {
+        interrupt.onWait();
         setBrakePaused(true);
         setBrakeNotice(BRAKE_MESSAGE);
         return;
       }
+      interrupt.onOther();
       clearBrake();
       if (command === "fatigue") dispatch({ type: "fatigue", now: Date.now() });
       // "replay" has no target in the teaching stage; the summary owns it.
@@ -340,7 +350,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     key: autoStep?.key ?? "idle",
     durationMs: (autoStep?.duration ?? 0) * durationScale,
     enabled: autoWindowActive,
-    paused: brakePaused || voiceActive || (autoStep?.pausedExtra ?? false),
+    paused: brakePaused || interrupt.voiceActive || (autoStep?.pausedExtra ?? false),
     onAdvance: autoStep?.action ?? (() => {}),
   });
 

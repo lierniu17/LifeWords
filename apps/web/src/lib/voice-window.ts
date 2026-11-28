@@ -13,12 +13,21 @@
 // (the word-complete pane) is therefore still a hold-only window; the brake
 // commands are heard in the silence after the line, which is where the 3s/8s
 // windows live.
+//
+// A barge-in opens a third, short window: the 2.5s grace after the learner
+// talks over the agent. Playback has stopped, so classification is safe, and
+// this is exactly the moment a "等一下" is most likely to be said.
 
 export interface VoiceWindowInput {
   /** Any agent speech is currently playing (scripted line or recap). */
   agentSpeaking: boolean;
   /** A progression countdown is running (including a paused/braked one). */
   autoWindowActive: boolean;
+  /**
+   * The 2.5s grace after a barge-in. The agent has been silenced, so this is
+   * where a "等一下" said over the line is finally classified.
+   */
+  postInterrupt?: boolean;
 }
 
 export interface VoiceWindows {
@@ -29,8 +38,11 @@ export interface VoiceWindows {
 }
 
 export function resolveVoiceWindows(input: VoiceWindowInput): VoiceWindows {
+  const postInterrupt = input.postInterrupt ?? false;
   return {
-    mic: input.agentSpeaking || input.autoWindowActive,
-    commands: input.autoWindowActive && !input.agentSpeaking,
+    mic: input.agentSpeaking || input.autoWindowActive || postInterrupt,
+    // The agent's own voice is never classified, even if a grace window and
+    // a counting step happen to overlap.
+    commands: !input.agentSpeaking && (input.autoWindowActive || postInterrupt),
   };
 }

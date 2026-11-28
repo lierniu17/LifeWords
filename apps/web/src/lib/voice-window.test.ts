@@ -30,6 +30,18 @@ describe("resolveVoiceWindows", () => {
     });
   });
 
+  it("opens a command window in the post-barge-in grace", () => {
+    expect(
+      resolveVoiceWindows({ agentSpeaking: false, autoWindowActive: false, postInterrupt: true }),
+    ).toEqual({ mic: true, commands: true });
+  });
+
+  it("never classifies the agent's own voice, even inside a grace window", () => {
+    expect(
+      resolveVoiceWindows({ agentSpeaking: true, autoWindowActive: false, postInterrupt: true }),
+    ).toEqual({ mic: true, commands: false });
+  });
+
   it("keeps the mic open across the speech-to-countdown handoff", () => {
     const duringSpeech = resolveVoiceWindows({ agentSpeaking: true, autoWindowActive: true });
     const atHandoff = resolveVoiceWindows({ agentSpeaking: false, autoWindowActive: true });
