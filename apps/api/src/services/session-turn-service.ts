@@ -13,8 +13,7 @@
 //
 // Low/medium confidence and STT failure do NOT write evidence: the learner was
 // not heard, so there is no judged attempt to record (AC-17/AC-25).
-
-import { endsWithDelayPhrase, wordAt } from "@app/shared";
+import { endsWithDelayPhrase, isExactSpokenAnswer, wordAt } from "@app/shared";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { listEvidenceBySession } from "../repositories/mastery-evidence-repository.ts";
@@ -342,6 +341,8 @@ export async function submitTurn(
     };
   }
 
+  // Voice verify is NOT enabled in the phase-1 UI (tap-only); never wire it to real STT
+  // (single-syllable Chinese unreliable, homophones indistinguishable). Redesign as positional pointing ("左边那个" -> chosen tile), judged like a tap.
   if (heard.band === "low") {
     // AC-17: low confidence drops to rung 2 and writes nothing.
     return {
@@ -374,7 +375,7 @@ export async function submitTurn(
       transcript: heard.transcript,
       confidence: heard.confidence,
       band: heard.band,
-      correct: heard.transcript.includes(progress.current_word),
+      correct: isExactSpokenAnswer(heard.transcript, progress.current_word),
       latencyMs: input.response_latency_ms ?? 0,
       fallbackLevel: input.fallback_level ?? 0,
       spokenText: heard.spoken_text,

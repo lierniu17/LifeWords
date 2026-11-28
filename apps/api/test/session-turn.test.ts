@@ -218,6 +218,56 @@ describe("POST /api/sessions/{id}/turn — voice bands", () => {
     expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
   });
 
+  /** Put the stored position on group 2 word 1 (接) at text_priority. */
+  async function atGroupTwoVerify(app: ReturnType<typeof h.appWith>): Promise<string> {
+    const created = await h.createSession(app);
+    await h.turn(app, created.session_id, { mode: "start", group_index: 1, word_index: 0 });
+    await h.turn(app, created.session_id, { mode: "start", group_index: 2, word_index: 0 });
+    await h.turn(app, created.session_id, { mode: "repeat_end", learner_confirmed: true });
+    const position = await h.progress(app, created.session_id);
+    expect(position.progress).toMatchObject({
+      group_index: 2,
+      word_index: 0,
+      stage: "text_priority",
+      current_word: "接",
+    });
+    return created.session_id;
+  }
+
+  it("rejects a sentence that merely contains the target (接电话 is not 接)", async () => {
+    const app = h.appWith("接电话", 0.95);
+    const sessionId = await atGroupTwoVerify(app);
+
+    const result = await h.turn(app, sessionId, {
+      mode: "voice",
+      context: "verify",
+      audio_base64: Buffer.from("audio").toString("base64"),
+      mime_type: "audio/webm",
+    });
+
+    expect(result).toMatchObject({ kind: "judged", correct: false, evidence_recorded: true });
+    const evidence = await listEvidenceBySession(handle.db, sessionId);
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.correct).toBe(false);
+  });
+
+  it("accepts the exact target after punctuation and modal-prefix normalization", async () => {
+    const app = h.appWith("嗯，接。", 0.95);
+    const sessionId = await atGroupTwoVerify(app);
+
+    const result = await h.turn(app, sessionId, {
+      mode: "voice",
+      context: "verify",
+      audio_base64: Buffer.from("audio").toString("base64"),
+      mime_type: "audio/webm",
+    });
+
+    expect(result).toMatchObject({ kind: "judged", correct: true, evidence_recorded: true });
+    const evidence = await listEvidenceBySession(handle.db, sessionId);
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.correct).toBe(true);
+  });
+
   it("a delay phrase keeps the turn open and writes nothing (AC-18)", async () => {
     const app = h.appWith("等一下", 0.95);
     const sessionId = await h.startLesson(app);
