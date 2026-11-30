@@ -20,7 +20,7 @@ export const SceneIntentResponseSchema = z
     matched: z.boolean(),
     scene_id: z.string().nullable(),
     transcript: z.string(),
-    confidence: z.number(),
+    confidence: z.number().optional(),
     /** Voice-friendly sentence when `matched` is false. */
     message: z.string().nullable(),
   })

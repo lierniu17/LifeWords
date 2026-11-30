@@ -191,7 +191,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
         });
         deliver({
           transcript: intent.transcript,
-          confidence: intent.confidence,
+          confidence: intent.confidence ?? 0,
           sceneId: intent.scene_id,
           message: intent.message ?? undefined,
         });

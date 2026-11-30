@@ -25,9 +25,7 @@ const databaseUrl = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
 const e2eSupport = process.env.E2E_SUPPORT === "1";
 const port = Number(process.env.PORT ?? 8787);
 const hostname = process.env.HOST ?? "127.0.0.1";
-// No provider is selected, so "stub" is the only working mode today. A real
-// adapter set exists as empty shells; choosing "real" before implementing it
-// makes calls fail loudly rather than pretending to be integrated.
+// "real" is Aliyun ISI and refuses to start without its three credentials.
 const voiceMode = process.env.VOICE_ADAPTER === "real" ? "real" : "stub";
 
 const handle = createDb(databaseUrl);
@@ -35,7 +33,7 @@ const app = createApp({
   db: handle.db,
   version,
   e2eSupport,
-  voice: createVoiceAdapters(voiceMode),
+  voice: createVoiceAdapters(voiceMode, process.env),
 });
 
 const server = serve({ fetch: app.fetch, port, hostname }, (info) => {

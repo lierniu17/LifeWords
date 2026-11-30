@@ -387,7 +387,7 @@ export async function submitTurn(
 
 interface JudgedInput {
   transcript: string;
-  confidence: number;
+  confidence?: number;
   band: "high" | "medium" | "low";
   correct: boolean;
   latencyMs: number;

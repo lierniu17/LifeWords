@@ -38,7 +38,7 @@ pnpm dev          # API http://127.0.0.1:8787 + 前端 http://127.0.0.1:5173
 
 - API 文档：<http://127.0.0.1:8787/docs>（机器可读：`/openapi.json`）
 - 健康检查：`curl -fsS http://127.0.0.1:8787/api/health`
-- 默认语音适配器是脚本化桩（服务商未定）；`VOICE_ADAPTER=real` 会显式抛 TODO 错误。
+- 默认语音适配器是脚本化桩；`VOICE_ADAPTER=real` 走阿里云 ISI，密钥写在 `.env`（`pnpm dev` 会读）。
 - 环境变量示例见 [`.env.example`](./.env.example)。
 
 ## 测试

@@ -1,9 +1,10 @@
 // Microphone capture — one short recording, held in memory only.
 //
 // Raw audio never leaves this function's caller except as the request body of a
-// single turn, and is never written anywhere (AC-29). The provider is not chosen
-// yet, so the MIME type is whatever MediaRecorder negotiated; the Bridge adapter
-// is expected to sniff it from `mime_type`.
+// single turn, and is never written anywhere (AC-29). Whatever
+// container MediaRecorder negotiated is converted to 16 kHz WAV before upload.
+
+import { toWav16k } from "./wav.ts";
 
 export type VoiceCaptureErrorCode = "unsupported" | "denied" | "empty";
 
@@ -86,7 +87,7 @@ export function releaseMicStream(): void {
   sharedMic = null;
 }
 
-export async function blobToBase64(blob: Blob): Promise<string> {
+async function blobToBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
   const chunkSize = 0x8000;
@@ -94,6 +95,12 @@ export async function blobToBase64(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
   return btoa(binary);
+}
+
+/** The one way a clip becomes a request body, for every recorder on the page. */
+export async function encodeForUpload(blob: Blob): Promise<RecordedAudio> {
+  const clip = await toWav16k(blob);
+  return { base64: await blobToBase64(clip), mimeType: clip.type || "audio/webm" };
 }
 
 /**
@@ -139,7 +146,7 @@ export async function startRecording(): Promise<Recording> {
         throw new VoiceCaptureError("没有录到声音", "empty");
       }
       const blob = new Blob(chunks, { type: mimeType });
-      return { base64: await blobToBase64(blob), mimeType };
+      return encodeForUpload(blob);
     },
 
     cancel(): void {

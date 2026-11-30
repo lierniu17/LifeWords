@@ -7,7 +7,7 @@ export type VoiceCommand = "wait" | "fatigue" | "replay" | "none";
 export interface VoiceCommandResponse {
   command: VoiceCommand;
   transcript: string;
-  confidence: number;
+  confidence?: number;
 }
 
 export function postVoiceCommand(input: {

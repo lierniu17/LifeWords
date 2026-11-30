@@ -190,6 +190,8 @@ export async function bootStack(): Promise<Stack> {
         DATABASE_URL: database.url,
         PORT: String(WORKER_PORT),
         E2E_SUPPORT: "1",
+        // Never inherit "real" from the shell: tests must not call a paid service.
+        VOICE_ADAPTER: "stub",
       }),
     );
 

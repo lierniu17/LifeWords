@@ -21,7 +21,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { postVoiceCommand, type VoiceCommand } from "../api/voice-command.ts";
-import { acquireMicStream, blobToBase64, releaseMicStream } from "../voice/capture.ts";
+import { acquireMicStream, encodeForUpload, releaseMicStream } from "../voice/capture.ts";
 
 const SPEECH_BAND_HZ = { low: 500, high: 3000 } as const;
 /** 0–255 byte-frequency average; a single 220 Hz tone stays below this. */
@@ -127,16 +127,16 @@ export function useVoiceCommands(options: UseVoiceCommandsOptions): void {
         if (current.state !== "inactive") current.stop();
       };
 
-      const postClip = async (blob: Blob, mimeType: string): Promise<void> => {
+      const postClip = async (blob: Blob): Promise<void> => {
         try {
-          const audioBase64 = await blobToBase64(blob);
+          const audio = await encodeForUpload(blob);
           if (cancelled) return;
           const response = await postVoiceCommand({
             learnerId,
             sessionId,
             context,
-            audioBase64,
-            mimeType,
+            audioBase64: audio.base64,
+            mimeType: audio.mimeType,
           });
           if (!cancelled) onCommandRef.current(response.command);
         } catch {
@@ -160,7 +160,7 @@ export function useVoiceCommands(options: UseVoiceCommandsOptions): void {
         current.addEventListener("stop", () => {
           const blob = new Blob(chunks, { type: mimeType });
           chunks = [];
-          if (blob.size > 0) void postClip(blob, mimeType);
+          if (blob.size > 0) void postClip(blob);
           else if (!cancelled) onCommandRef.current("none");
         });
         try {
