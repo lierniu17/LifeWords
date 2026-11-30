@@ -11,9 +11,9 @@
 //   3. let advance_stage decide whether the unit moves (never the LLM/client);
 //   4. append the tool/status events the SSE log replays.
 //
-// Low/medium confidence and STT failure do NOT write evidence: the learner was
+// Low/medium utterances and STT failure do NOT write evidence: the learner was
 // not heard, so there is no judged attempt to record (AC-17/AC-25).
-import { endsWithDelayPhrase, isExactSpokenAnswer, wordAt } from "@app/shared";
+import { bandFromUtterance, endsWithDelayPhrase, fallbackLevelForBand, wordAt } from "@app/shared";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { listEvidenceBySession } from "../repositories/mastery-evidence-repository.ts";
@@ -235,7 +235,6 @@ export async function submitTurn(
         kind: "recap",
         transcript: heard.transcript,
         confidence: heard.confidence,
-        band: heard.band,
       },
     };
   }
@@ -268,7 +267,6 @@ export async function submitTurn(
       ? {
           transcript: heard.transcript,
           confidence: heard.confidence,
-          band: heard.band,
           stt_attempts: heard.stt_attempts,
           spoken_text: heard.spoken_text,
           tts_source: heard.tts_source,
@@ -295,9 +293,9 @@ export async function submitTurn(
   }
 
   // Repeat is never judged (AC-9): whatever was heard only ends the turn. This
-  // branch sits ABOVE the confidence bands and the STT-failure fallback on
+  // branch sits ABOVE the utterance bands and the STT-failure fallback on
   // purpose — a failed transcription during repeat must not strand the client
-  // in icon_guided while the server moves on, and a low-confidence reading of a
+  // in icon_guided while the server moves on, and an unrecognised reading of a
   // practice line is not a failed verification.
   if (input.context === "repeat" || progress.stage === "icon_guided") {
     const advanced = await advanceStage(
@@ -343,27 +341,28 @@ export async function submitTurn(
 
   // Voice verify is NOT enabled in the phase-1 UI (tap-only); never wire it to real STT
   // (single-syllable Chinese unreliable, homophones indistinguishable). Redesign as positional pointing ("左边那个" -> chosen tile), judged like a tap.
-  if (heard.band === "low") {
-    // AC-17: low confidence drops to rung 2 and writes nothing.
-    return {
-      ok: true,
-      value: {
-        ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
-        ...heardMeta,
-        kind: "fallback",
-        fallback_level: 2,
-        reason: "low_confidence",
-      },
-    };
-  }
+  const currentLevel = input.fallback_level ?? 0;
+  const band = bandFromUtterance({
+    transcript: heard.transcript,
+    expected: [progress.current_word],
+    consecutiveMisses: input.consecutive_misses ?? 0,
+  });
 
-  if (heard.band === "medium") {
+  // AC-17: medium asks, low drops to rung 2. Neither is a judged attempt.
+  if (band !== "high") {
     return {
       ok: true,
       value: {
         ...stateAfter(progress, await listEvidenceBySession(db, sessionId)),
         ...heardMeta,
-        kind: "confirm",
+        band,
+        ...(band === "medium"
+          ? { kind: "confirm" as const }
+          : {
+              kind: "fallback" as const,
+              fallback_level: fallbackLevelForBand(band, currentLevel),
+              reason: "not_understood",
+            }),
       },
     };
   }
@@ -374,10 +373,11 @@ export async function submitTurn(
     {
       transcript: heard.transcript,
       confidence: heard.confidence,
-      band: heard.band,
-      correct: isExactSpokenAnswer(heard.transcript, progress.current_word),
+      band,
+      // high means the whole utterance is the target; nothing else gets here.
+      correct: true,
       latencyMs: input.response_latency_ms ?? 0,
-      fallbackLevel: input.fallback_level ?? 0,
+      fallbackLevel: currentLevel,
       spokenText: heard.spoken_text,
       ttsSource: heard.tts_source,
       now,

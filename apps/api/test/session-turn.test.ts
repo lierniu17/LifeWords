@@ -7,6 +7,7 @@
 import { PHONE_CALL_SCENE_ID } from "@app/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DbHandle } from "../src/db/client.ts";
+import { telemetryEvents } from "../src/db/schema.ts";
 import { listEvidenceBySession } from "../src/repositories/mastery-evidence-repository.ts";
 import { findSceneProgress } from "../src/repositories/scene-progress-repository.ts";
 import { findSummary } from "../src/repositories/session-summary-repository.ts";
@@ -147,21 +148,22 @@ describe("POST /api/sessions/{id}/turn — persistence", () => {
 });
 
 describe("POST /api/sessions/{id}/turn — voice bands", () => {
-  it("high confidence records a correct judged attempt", async () => {
-    const app = h.appWith("谁", 0.95);
-    const sessionId = await h.startLesson(app);
+  const spoken = {
+    mode: "voice",
+    context: "verify",
+    audio_base64: Buffer.from("audio").toString("base64"),
+    mime_type: "audio/webm",
+    response_latency_ms: 300,
+  };
 
-    const result = await h.turn(app, sessionId, {
-      mode: "voice",
-      context: "verify",
-      audio_base64: Buffer.from("audio").toString("base64"),
-      mime_type: "audio/webm",
-      response_latency_ms: 300,
-      fallback_level: 0,
-    });
+  it.each([0.95, 0.7, 0.2, 0])("a match is judged whatever the confidence (%s)", async (c) => {
+    const app = h.appWith("谁", c);
+    const sessionId = await h.startLesson(app);
+    const result = await h.turn(app, sessionId, spoken);
 
     expect(result).toMatchObject({
       kind: "judged",
+      band: "high",
       correct: true,
       evidence_recorded: true,
       transcript: "谁",
@@ -169,38 +171,47 @@ describe("POST /api/sessions/{id}/turn — voice bands", () => {
     expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(1);
   });
 
-  it("low confidence drops to rung 2 and writes nothing", async () => {
-    const app = h.appWith("谁", 0.2);
+  it("a first miss asks for confirmation and writes nothing, even at 0.99", async () => {
+    const app = h.appWith("小殿下", 0.99);
     const sessionId = await h.startLesson(app);
+    const result = await h.turn(app, sessionId, spoken);
 
+    expect(result).toMatchObject({ kind: "confirm", band: "medium", evidence_recorded: false });
+    expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
+  });
+
+  it.each([
+    ["小殿下", 1, 0, 2],
+    ["", 0, 0, 2],
+    ["", 0, 3, 3],
+  ])("%j after %i misses at rung %i drops to rung %i", async (transcript, misses, rung, next) => {
+    const app = h.appWith(transcript, 0.99);
+    const sessionId = await h.startLesson(app);
     const result = await h.turn(app, sessionId, {
-      mode: "voice",
-      context: "verify",
-      audio_base64: Buffer.from("audio").toString("base64"),
-      mime_type: "audio/webm",
+      ...spoken,
+      consecutive_misses: misses,
+      fallback_level: rung,
     });
 
     expect(result).toMatchObject({
       kind: "fallback",
-      fallback_level: 2,
+      band: "low",
+      fallback_level: next,
+      reason: "not_understood",
       evidence_recorded: false,
     });
     expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
   });
 
-  it("medium confidence asks for confirmation and writes nothing", async () => {
-    const app = h.appWith("谁", 0.7);
+  it("stores the confidence as telemetry", async () => {
+    const app = h.appWith("谁", 0.42);
     const sessionId = await h.startLesson(app);
+    await h.turn(app, sessionId, spoken);
 
-    const result = await h.turn(app, sessionId, {
-      mode: "voice",
-      context: "verify",
-      audio_base64: Buffer.from("audio").toString("base64"),
-      mime_type: "audio/webm",
-    });
-
-    expect(result).toMatchObject({ kind: "confirm", evidence_recorded: false });
-    expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
+    const rows = await handle.db.select().from(telemetryEvents);
+    const row = rows.find((r) => r.event === "stt_confidence");
+    expect(row?.value).toBeCloseTo(0.42);
+    expect(row?.payload).not.toHaveProperty("band");
   });
 
   it("STT failure degrades to rung 2 with no evidence", async () => {
@@ -245,10 +256,8 @@ describe("POST /api/sessions/{id}/turn — voice bands", () => {
       mime_type: "audio/webm",
     });
 
-    expect(result).toMatchObject({ kind: "judged", correct: false, evidence_recorded: true });
-    const evidence = await listEvidenceBySession(handle.db, sessionId);
-    expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.correct).toBe(false);
+    expect(result).toMatchObject({ kind: "confirm", evidence_recorded: false });
+    expect(await listEvidenceBySession(handle.db, sessionId)).toHaveLength(0);
   });
 
   it("accepts the exact target after punctuation and modal-prefix normalization", async () => {

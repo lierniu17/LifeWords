@@ -53,6 +53,8 @@ export const SessionTurnInputSchema = z
       mime_type: z.string().min(1),
       response_latency_ms: z.number().int().nonnegative().optional(),
       fallback_level: FallbackLevelValueSchema.optional(),
+      /** Misses in a row on this prompt; the second one drops a rung (AC-17). */
+      consecutive_misses: z.number().int().nonnegative().optional(),
     }),
   ])
   .openapi("SessionTurnInput");
@@ -69,7 +71,7 @@ export const SessionTurnResultSchema = z
     stt_attempts: z.number().int().optional(),
     correct: z.boolean().optional(),
     evidence_recorded: z.boolean(),
-    /** Present when a low-confidence/STT failure dropped to a rung. */
+    /** Present when an unrecognised answer/STT failure dropped to a rung. */
     fallback_level: FallbackLevelValueSchema.optional(),
     stage: TeachingStageSchema,
     group_index: z.number().int(),

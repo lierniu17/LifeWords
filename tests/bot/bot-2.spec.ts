@@ -32,7 +32,7 @@ test("BOT-2 — fallback rungs 1/2/3, struggling rollover, group continues", asy
 
   // Group 2, word 1 (接). Verification is tap-driven in the phase-1 design, so
   // the three rungs are reached with wrong choices (AC-15/AC-16). The
-  // low-confidence voice path named in the spec's precondition is unreachable
+  // low-band voice path named in the spec's precondition is unreachable
   // here; see the batch-5 report.
   await clickMicOnce(page);
   await options(page).waitFor({ state: "visible" });

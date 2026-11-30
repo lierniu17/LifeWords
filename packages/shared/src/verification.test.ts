@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MasteryEvidence } from "./types.ts";
 import {
-  actionForBand,
-  bandFromConfidence,
-  CONFIDENCE_THRESHOLDS,
   evaluateClosingRepeat,
   evaluateRepeat,
-  fallbackLevelForBand,
   isUnitVerified,
   isWordLit,
   LIT_LATENCY_MS,
@@ -160,46 +156,6 @@ describe("litWordsFromEvidence — order preserved, duplicates collapsed", () =>
   });
 });
 
-describe("bandFromConfidence — boundaries (AC-17)", () => {
-  it("exports the placeholder thresholds", () => {
-    expect(CONFIDENCE_THRESHOLDS).toEqual({ high: 0.85, medium: 0.6 });
-  });
-
-  it.each([
-    [1, "high"],
-    [0.8599, "high"],
-    [0.85, "high"],
-    [0.8499, "medium"],
-    [0.849999, "medium"],
-    [0.6, "medium"],
-    [0.5999, "low"],
-    [0, "low"],
-    [-0.01, "low"],
-  ])("%s -> %s", (confidence, band) => {
-    expect(bandFromConfidence(confidence)).toBe(band);
-  });
-
-  it("treats non-finite confidence as low rather than guessing", () => {
-    expect(bandFromConfidence(Number.NaN)).toBe("low");
-    expect(bandFromConfidence(Number.POSITIVE_INFINITY)).toBe("low");
-    expect(bandFromConfidence(Number.NEGATIVE_INFINITY)).toBe("low");
-  });
-});
-
-describe("band actions — three bands, three paths (AC-17)", () => {
-  it("maps high to proceed, medium to confirm, low to fallback options", () => {
-    expect(actionForBand("high")).toBe("proceed");
-    expect(actionForBand("medium")).toBe("confirm_repeat");
-    expect(actionForBand("low")).toBe("fallback_options");
-  });
-
-  it("drops low confidence straight to rung 2", () => {
-    expect(fallbackLevelForBand("low")).toBe(2);
-    expect(fallbackLevelForBand("medium")).toBe(0);
-    expect(fallbackLevelForBand("high")).toBe(0);
-  });
-});
-
 describe("follow-repeat produces no evidence (AC-9)", () => {
   it.each([
     [{ transcript: "谁" }],
@@ -215,7 +171,7 @@ describe("follow-repeat produces no evidence (AC-9)", () => {
       fallbackTriggered: false,
       advancesStage: false,
       lit: false,
-      confidenceBand: null,
+      utteranceBand: null,
     });
   });
 
