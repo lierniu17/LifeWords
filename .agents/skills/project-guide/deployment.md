@@ -34,7 +34,8 @@ pnpm dev                          # API :8787 + Vite :5173
 - API 入口是 `apps/api/src/index.ts`，`PORT` 默认 `8787`。
 - 健康检查：`curl -fsS http://127.0.0.1:8787/api/health` →
   `{"ok":true,"db":"ok","version":"0.0.0"}`。
-- 停库：`docker compose down`（保留数据）；要连数据一起清掉用 `down -v`。
+- 停库：`docker compose down`（保留数据）。compose 项目名固定为 `lifewords`，所有 worktree
+  共用同一个库；在任何一个 worktree 里跑 `down -v` 都会删掉它，**先备份再用**。
 
 ## 环境变量
 
