@@ -12,6 +12,13 @@
 # The API service is intentionally left out of batch 1. `pnpm dev` runs it with
 # hot reload on the host, which is the faster loop while the contract is still
 # moving; a production image is a deployment concern and out of scope here.
+#
+# Fixed, so every worktree shares one project and one volume. Without it compose
+# names the project after the directory, and each worktree silently gets its own
+# empty database. Consequence: `docker compose down -v` from ANY worktree deletes
+# the one persistent database, so back up first.
+name: lifewords
+
 services:
   postgres:
     # 16, not 17: this machine already has postgres:16 and its registry mirror
