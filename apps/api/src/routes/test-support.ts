@@ -6,7 +6,7 @@
 // through the same stack as everything else, and it is only reachable when the
 // app is constructed with e2eSupport: true.
 //
-// BOT cases also need to steer the scripted voice adapters (a low-confidence
+// BOT cases also need to steer the scripted voice adapters (an unrecognised
 // answer, an STT outage, a TTS outage). That steering is server-side on purpose:
 // the browser still clicks the same microphone button and posts the same turn
 // request as production, so the test never takes a browser-only shortcut.

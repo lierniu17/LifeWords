@@ -95,6 +95,7 @@ export interface VoiceTurnRequest {
   mime_type: string;
   response_latency_ms?: number;
   fallback_level?: 0 | 1 | 2 | 3;
+  consecutive_misses?: number;
 }
 
 export interface VoiceResult {

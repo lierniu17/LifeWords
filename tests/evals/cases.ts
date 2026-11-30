@@ -142,7 +142,7 @@ export const EVAL_CASES: EvalCase[] = [
   {
     id: "perturbed-fallback-2",
     category: "perturbed",
-    title: "兜底第 2 级（低置信度路径）后通过",
+    title: "兜底第 2 级（没听懂路径）后通过",
     steps: [
       ...ENTRY,
       { op: "record", word: "谁", stage: "text_priority", transcript: "谁", fallbackLevel: 2 },

@@ -46,6 +46,8 @@ export interface SessionEngineState {
   /** Only the three teaching stages; scene_priming has its own phase. */
   stage: TeachingOnlyStage;
   fallbackLevel: FallbackLevelOrNone;
+  /** Unmatched spoken answers in a row on this prompt (AC-17). */
+  consecutiveMisses: number;
   attempts: EngineAttempt[];
   litWords: string[];
   strugglingWords: string[];
@@ -54,7 +56,7 @@ export interface SessionEngineState {
   view: TeachingView;
   /** Set when a verified attempt should move to the next stage after feedback. */
   pendingStage: TeachingOnlyStage | null;
-  /** Medium-confidence transcript waiting for the learner to confirm it. */
+  /** Unmatched transcript waiting for the learner to confirm it. */
   pendingTranscript: string | null;
   /** Speech transcript from the last voice turn, for the confirm card. */
   lastTranscript: string | null;
@@ -108,6 +110,7 @@ export function initialState(now: number): SessionEngineState {
     wordIndex: 0,
     stage: "icon_guided",
     fallbackLevel: 0,
+    consecutiveMisses: 0,
     attempts: [],
     litWords: [],
     strugglingWords: [],

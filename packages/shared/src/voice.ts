@@ -53,7 +53,7 @@ export interface WordConfidence {
 
 export interface SttResult {
   transcript: string;
-  /** Sentence-level confidence, always present. */
+  /** Sentence-level confidence. Telemetry only: no judgement reads it (AC-17). */
   confidence: number;
   /** Optional word-level detail; providers that cannot supply it omit it. */
   wordConfidences?: WordConfidence[];

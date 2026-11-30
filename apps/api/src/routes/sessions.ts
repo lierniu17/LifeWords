@@ -110,7 +110,7 @@ const turnRoute = createRoute({
   tags: ["Sessions"],
   summary: "一个教学轮次",
   description:
-    "音频或点选进入同一判定路径：STT（语音时）→ record_mastery_evidence（仅能力验证）→ advance_stage（仅通过验证/兜底耗尽时）→ 追加 SSE 工具与状态事件。低置信、STT 失败与跟读不写证据。",
+    "音频或点选进入同一判定路径：STT（语音时）→ record_mastery_evidence（仅能力验证）→ advance_stage（仅通过验证/兜底耗尽时）→ 追加 SSE 工具与状态事件。没听懂（待确认或落兜底）、STT 失败与跟读不写证据。",
   request: {
     params: SessionParamsSchema,
     body: { content: { [json]: { schema: SessionTurnInputSchema } } },
