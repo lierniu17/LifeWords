@@ -1,7 +1,7 @@
 // The session orchestrator — a pure reducer over the cross-tier contracts.
 //
 // Why this exists in the browser: @app/shared already holds every teaching
-// judgement (stage transitions, verification, lit, fallback, confidence, time
+// judgement (stage transitions, verification, lit, fallback, utterance match, time
 // limit). The browser runs the same functions the Bridge persists from, which is
 // exactly why ADR 0002 put them in the shared package. This module only
 // orchestrates them into the seven wireframe scenes; it never re-implements a
@@ -15,9 +15,10 @@
 // mirror in session-progress.ts.
 
 import {
-  bandFromConfidence,
+  bandFromUtterance,
   fallbackLevelForBand,
   type GroupIndex,
+  isExactSpokenAnswer,
   isUnitVerified,
   isWordLit,
   resolveFallback,
@@ -187,13 +188,10 @@ function recordSelection(state: SessionEngineState, word: string, now: number): 
     response_latency_ms: Math.max(0, now - state.promptAt),
   };
 
+  const answered = { ...state, consecutiveMisses: 0 };
   return attempt.correct
-    ? applyCorrectAttempt(state, attempt)
-    : applyWrongAttempt(state, attempt, now);
-}
-
-function transcriptMatches(transcript: string, target: string): boolean {
-  return transcript.trim().includes(target);
+    ? applyCorrectAttempt(answered, attempt)
+    : applyWrongAttempt(answered, attempt, now);
 }
 
 export function sessionReducer(
@@ -274,6 +272,7 @@ export function sessionReducer(
         stage: "text_priority",
         attempts: [],
         fallbackLevel: 0,
+        consecutiveMisses: 0,
         view: "main",
         pendingStage: null,
         pendingTranscript: null,
@@ -297,13 +296,17 @@ export function sessionReducer(
       const target = currentWord(state);
       if (!target) return state;
 
-      const band = bandFromConfidence(action.confidence);
+      const band = bandFromUtterance({
+        transcript: action.transcript,
+        expected: [target],
+        consecutiveMisses: state.consecutiveMisses,
+      });
       if (band === "low") {
-        // AC-17: low confidence drops straight to rung 2, not rung 1.
-        const lowLevel = fallbackLevelForBand(band);
+        // AC-17: nothing usable was heard, so skip rung 1.
         return {
           ...state,
-          fallbackLevel: lowLevel === 0 ? state.fallbackLevel : lowLevel,
+          fallbackLevel: fallbackLevelForBand(band, state.fallbackLevel),
+          consecutiveMisses: 0,
           view: "main",
           pendingTranscript: null,
           lastTranscript: action.transcript,
@@ -314,30 +317,28 @@ export function sessionReducer(
       if (band === "medium") {
         return {
           ...state,
+          consecutiveMisses: state.consecutiveMisses + 1,
           view: "confirm",
           pendingTranscript: action.transcript,
           lastTranscript: action.transcript,
         };
       }
 
-      const word = transcriptMatches(action.transcript, target) ? target : action.transcript;
-      return recordSelection(state, word, action.now);
+      return recordSelection(state, target, action.now);
     }
 
     case "confirmAnswer": {
       if (state.view !== "confirm") return state;
-      if (action.accepted) {
-        const target = currentWord(state);
-        if (!target) return state;
-        return recordSelection({ ...state, view: "main" }, target, action.now);
-      }
-      return applyWrongAttempt(
-        { ...state, view: "main", pendingTranscript: null },
-        {
-          correct: false,
-          had_fallback: state.fallbackLevel > 0,
-          response_latency_ms: Math.max(0, action.now - state.promptAt),
-        },
+      const target = currentWord(state);
+      if (!target) return state;
+      const heard = state.pendingTranscript ?? "";
+      const asked = { ...state, view: "main" as const, pendingTranscript: null };
+      // "No" means the machine misheard: not an attempt, just ask again.
+      if (!action.accepted) return { ...asked, promptAt: action.now };
+      // "Yes" confirms WHAT was said. It must not turn a miss into the target.
+      return recordSelection(
+        asked,
+        isExactSpokenAnswer(heard, target) ? target : heard,
         action.now,
       );
     }

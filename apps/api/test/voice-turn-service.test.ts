@@ -58,7 +58,6 @@ describe("STT degradation", () => {
     if (result.kind !== "heard") return;
     expect(result.transcript).toBe("接");
     expect(result.stt_attempts).toBe(2);
-    expect(result.band).toBe("high");
     expect(stt.callCount).toBe(2);
   });
 
@@ -85,7 +84,6 @@ describe("STT degradation", () => {
 
     expect(result.kind).toBe("heard");
     if (result.kind !== "heard") return;
-    expect(result.band).toBe("medium");
     expect(result.wordConfidences).toEqual([{ word: "接", confidence: 0.8 }]);
   });
 });

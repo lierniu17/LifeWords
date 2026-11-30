@@ -12,6 +12,7 @@ import {
   toTextPriority,
   wordOf,
 } from "./session-engine-test-helpers.ts";
+import type { SessionEngineState } from "./session-engine-types.ts";
 import { initialState } from "./session-engine-types.ts";
 import { candidateViews, currentGroup, currentWord, litWordsInGroup } from "./session-selectors.ts";
 
@@ -165,34 +166,54 @@ describe("fallback ladder (AC-15, AC-16, AC-17)", () => {
     expect(state.litWords).toContain(word);
   });
 
-  it("AC-17: low confidence drops straight to rung 2 without recording evidence", () => {
-    let state = toTextPriority(startTeaching());
-    state = sessionReducer(state, {
-      type: "voiceAnswer",
-      transcript: "接",
-      confidence: 0.2,
-      now: tick(),
-    });
+  const say = (state: SessionEngineState, transcript: string, confidence = 0.95) =>
+    sessionReducer(state, { type: "voiceAnswer", transcript, confidence, now: tick() });
+  const answer = (state: SessionEngineState, accepted: boolean) =>
+    sessionReducer(state, { type: "confirmAnswer", accepted, now: tick() });
 
-    expect(state.fallbackLevel).toBe(2);
-    expect(state.attempts).toEqual([]);
-    expect(state.litWords).toEqual([]);
+  it.each([0.95, 0.1])("AC-17: a match is recorded whatever the confidence (%s)", (c) => {
+    const state = say(toTextPriority(startTeaching()), "谁", c);
+    expect(state.view).toBe("feedback");
+    expect(state.attempts).toHaveLength(1);
   });
 
-  it("AC-17: medium confidence asks for confirmation before recording", () => {
-    let state = toTextPriority(startTeaching());
-    state = sessionReducer(state, {
-      type: "voiceAnswer",
-      transcript: "谁",
-      confidence: 0.7,
-      now: tick(),
-    });
+  it("AC-17: silence drops to rung 2 and never climbs back from rung 3", () => {
+    const start = toTextPriority(startTeaching());
+    const state = say(start, "");
+    expect(state.fallbackLevel).toBe(2);
+    expect(state.attempts).toEqual([]);
+    expect(say({ ...start, fallbackLevel: 3 }, "").fallbackLevel).toBe(3);
+  });
+
+  it("AC-17: a miss asks first; accepting a misheard phrase cannot light the word", () => {
+    let state = say(toTextPriority(startTeaching()), "小殿下", 0.99);
     expect(state.view).toBe("confirm");
     expect(state.attempts).toEqual([]);
 
-    state = sessionReducer(state, { type: "confirmAnswer", accepted: true, now: tick() });
-    expect(state.view).toBe("feedback");
-    expect(state.attempts).toHaveLength(1);
+    state = answer(state, true);
+    expect(state.attempts).toMatchObject([{ correct: false }]);
+    expect(state.litWords).toEqual([]);
+    expect(state.fallbackLevel).toBe(1);
+  });
+
+  it("AC-17: rejecting the transcript records nothing; a second miss drops to rung 2", () => {
+    let state = answer(say(toTextPriority(startTeaching()), "小殿下"), false);
+    expect(state).toMatchObject({ view: "main", attempts: [], fallbackLevel: 0 });
+
+    state = say(state, "小殿下");
+    expect(state).toMatchObject({ view: "main", attempts: [], fallbackLevel: 2 });
+    expect(state.consecutiveMisses).toBe(0);
+  });
+
+  it("AC-17: a longer phrase containing the target is not a match", () => {
+    expect(say(toTextPriority(startTeaching()), "谁打电话").view).toBe("confirm");
+  });
+
+  it("AC-17: a tap clears earlier misses", () => {
+    let state = answer(say(toTextPriority(startTeaching()), "小殿下"), false);
+    expect(state.consecutiveMisses).toBe(1);
+    state = sessionReducer(state, { type: "select", word: "谁", now: tick() });
+    expect(state.consecutiveMisses).toBe(0);
   });
 });
 

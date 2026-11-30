@@ -10,7 +10,6 @@
 // Writes are best-effort: telemetry must never break a learner's session, so
 // every helper swallows and logs its own failure.
 
-import { bandFromConfidence } from "@app/shared";
 import type { Db } from "../db/client.ts";
 import { appendTelemetry } from "../repositories/telemetry-repository.ts";
 
@@ -98,7 +97,7 @@ export async function recordSttConfidence(
     sessionId: input.sessionId,
     learnerId: input.learnerId,
     value: input.confidence,
-    payload: { band: bandFromConfidence(input.confidence), transcript: input.transcript },
+    payload: { transcript: input.transcript },
   });
 }
 

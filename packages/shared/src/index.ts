@@ -20,6 +20,7 @@ export * from "./stop-intent.ts";
 export * from "./summary.ts";
 export * from "./turn-taking.ts";
 export * from "./types.ts";
+export * from "./utterance-match.ts";
 export * from "./verification.ts";
 export * from "./voice.ts";
 export * from "./voice-command.ts";

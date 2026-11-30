@@ -1,10 +1,10 @@
-// Capability verification, lit/struggling decisions and confidence bands.
+// Capability verification, lit/struggling decisions and repeat outcomes.
 //
 // All pure lookups (ADR 0002). Nothing here reads a clock or a database; the
 // caller supplies latency and timestamps so the same input always produces the
 // same decision — and so every boundary can be enumerated in a fast node test.
 
-import type { FallbackLevel, MasteryEvidence, TeachingStage } from "./types.ts";
+import type { MasteryEvidence, TeachingStage } from "./types.ts";
 
 /** PRD 13.4: unit exit = 2 consecutive correct, last one without fallback. */
 export const VERIFICATION_RULES = {
@@ -76,52 +76,6 @@ export function litWordsFromEvidence(
 }
 
 // ---------------------------------------------------------------------------
-// Confidence bands
-// ---------------------------------------------------------------------------
-
-/**
- * PLACEHOLDER values from PRD 13.2. They are estimates, not calibrated truth:
- * the real provider will shift the distribution and these numbers will move
- * without changing any code structure (spec risk one).
- *
- * high:   >= 0.85
- * medium: [0.60, 0.85)
- * low:    < 0.60, or a non-finite confidence
- */
-export const CONFIDENCE_THRESHOLDS = {
-  high: 0.85,
-  medium: 0.6,
-} as const;
-
-export type ConfidenceBand = "high" | "medium" | "low";
-
-export function bandFromConfidence(confidence: number): ConfidenceBand {
-  if (!Number.isFinite(confidence)) return "low";
-  if (confidence >= CONFIDENCE_THRESHOLDS.high) return "high";
-  if (confidence >= CONFIDENCE_THRESHOLDS.medium) return "medium";
-  return "low";
-}
-
-export type ConfidenceAction = "proceed" | "confirm_repeat" | "fallback_options";
-
-/** AC-17: the three bands take three different paths. */
-export function actionForBand(band: ConfidenceBand): ConfidenceAction {
-  switch (band) {
-    case "high":
-      return "proceed";
-    case "medium":
-      return "confirm_repeat";
-    case "low":
-      return "fallback_options";
-  }
-}
-
-/** Low confidence drops straight to rung 2, not rung 1 (AC-17). */
-export function fallbackLevelForBand(band: ConfidenceBand): FallbackLevel | 0 {
-  return band === "low" ? 2 : 0;
-}
-
-// ---------------------------------------------------------------------------
 // Repeat paths produce NOTHING
 // ---------------------------------------------------------------------------
 
@@ -135,7 +89,7 @@ export interface RepeatEvaluation {
   readonly fallbackTriggered: false;
   readonly advancesStage: false;
   readonly lit: false;
-  readonly confidenceBand: null;
+  readonly utteranceBand: null;
 }
 
 const REPEAT_OUTCOME: RepeatEvaluation = Object.freeze({
@@ -143,7 +97,7 @@ const REPEAT_OUTCOME: RepeatEvaluation = Object.freeze({
   fallbackTriggered: false,
   advancesStage: false,
   lit: false,
-  confidenceBand: null,
+  utteranceBand: null,
 });
 
 /**

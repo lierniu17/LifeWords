@@ -10,15 +10,14 @@
 //
 // No audio is written anywhere: the chunk is passed to the adapter and dropped.
 
-import {
-  type AudioChunk,
-  bandFromConfidence,
-  type ExpectedResponse,
-  type LlmAdapter,
-  type SttAdapter,
-  type TtsAdapter,
-  type TtsCache,
-  type TtsResult,
+import type {
+  AudioChunk,
+  ExpectedResponse,
+  LlmAdapter,
+  SttAdapter,
+  TtsAdapter,
+  TtsCache,
+  TtsResult,
 } from "@app/shared";
 import type { Db } from "../db/client.ts";
 import { recordFirstTokenLatency, recordSttConfidence } from "./telemetry-service.ts";
@@ -50,7 +49,6 @@ export type VoiceTurnResult =
       kind: "heard";
       transcript: string;
       confidence: number;
-      band: ReturnType<typeof bandFromConfidence>;
       wordConfidences?: { word: string; confidence: number }[];
       stt_attempts: number;
       tts_source: "live" | "cache";
@@ -158,7 +156,6 @@ export async function handleSpokenTurn(
     kind: "heard",
     transcript: sttResult.transcript,
     confidence: sttResult.confidence,
-    band: bandFromConfidence(sttResult.confidence),
     wordConfidences: sttResult.wordConfidences,
     stt_attempts: sttAttempts,
     tts_source: spoken.source,

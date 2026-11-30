@@ -213,6 +213,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     context: state.stage === "icon_guided" ? "repeat" : "verify",
     fallbackTranscript: currentWord(state) ?? "",
     fallbackLevel: state.fallbackLevel,
+    consecutiveMisses: state.consecutiveMisses,
     promptStartedAt: state.promptAt,
     onMicUnavailable: () => {
       // AC-25 UX: a denied/unavailable microphone must not trap the learner in
