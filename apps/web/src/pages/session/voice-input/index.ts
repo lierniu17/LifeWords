@@ -33,6 +33,8 @@ export interface UseVoiceInputOptions {
   fallbackTranscript: string;
   /** The rung active when the learner started speaking (evidence field). */
   fallbackLevel?: 0 | 1 | 2 | 3;
+  /** Misses in a row on this prompt (AC-17). */
+  consecutiveMisses?: number;
   /** Epoch ms when the question appeared, for response latency. */
   promptStartedAt?: number;
   onResult: (result: VoiceResult) => void;
@@ -119,7 +121,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
         degraded:
           response.kind === "fallback" ||
           response.reason === "stt_unavailable" ||
-          response.reason === "low_confidence",
+          response.reason === "not_understood",
         spokenText: response.spoken_text,
         ttsSource: response.tts_source,
         message: response.message,
@@ -221,6 +223,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
           ? Math.max(0, Date.now() - options.promptStartedAt)
           : 0,
         fallback_level: options.fallbackLevel,
+        consecutive_misses: options.consecutiveMisses,
       });
       finishResponse(result);
     } catch {
@@ -235,6 +238,7 @@ export function useVoiceInput(options: UseVoiceInputOptions): VoiceInput {
     finishResponse,
     learnerId,
     micUnavailable,
+    options.consecutiveMisses,
     options.fallbackLevel,
     options.promptStartedAt,
     sessionId,
