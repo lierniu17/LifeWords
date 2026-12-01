@@ -48,7 +48,7 @@ export type VoiceTurnResult =
   | {
       kind: "heard";
       transcript: string;
-      confidence: number;
+      confidence?: number;
       wordConfidences?: { word: string; confidence: number }[];
       stt_attempts: number;
       tts_source: "live" | "cache";
@@ -128,12 +128,14 @@ export async function handleSpokenTurn(
     };
   }
 
-  await recordSttConfidence(deps.db, {
-    sessionId: input.sessionId,
-    learnerId: input.learnerId,
-    confidence: sttResult.confidence,
-    transcript: sttResult.transcript,
-  });
+  if (sttResult.confidence !== undefined) {
+    await recordSttConfidence(deps.db, {
+      sessionId: input.sessionId,
+      learnerId: input.learnerId,
+      confidence: sttResult.confidence,
+      transcript: sttResult.transcript,
+    });
+  }
 
   const spoken = await speak(deps, input.agentScriptText);
   if (!spoken) {

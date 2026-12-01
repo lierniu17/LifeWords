@@ -19,7 +19,7 @@ export const PrimingIntentResponseSchema = z
   .object({
     familiar: z.boolean(),
     transcript: z.string(),
-    confidence: z.number(),
+    confidence: z.number().optional(),
     reason: z.enum(["familiar", "unfamiliar", "unclear", "unavailable"]),
   })
   .openapi("PrimingIntentResponse");

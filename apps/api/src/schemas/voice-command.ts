@@ -20,6 +20,6 @@ export const VoiceCommandResponseSchema = z
   .object({
     command: z.enum(["wait", "fatigue", "replay", "none"]),
     transcript: z.string(),
-    confidence: z.number(),
+    confidence: z.number().optional(),
   })
   .openapi("VoiceCommandResponse");

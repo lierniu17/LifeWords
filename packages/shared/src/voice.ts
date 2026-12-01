@@ -24,7 +24,7 @@ import type { ExpectedResponse, ScriptSegment, TeachingStage } from "./types.ts"
  */
 export interface AudioChunk {
   data: Uint8Array;
-  encoding: "pcm16" | "webm-opus" | "wav" | "mp3";
+  encoding: "pcm16" | "webm-opus" | "wav" | "mp3" | "unknown";
 }
 
 /**
@@ -53,8 +53,9 @@ export interface WordConfidence {
 
 export interface SttResult {
   transcript: string;
-  /** Sentence-level confidence. Telemetry only: no judgement reads it (AC-17). */
-  confidence: number;
+  /** Sentence-level confidence. Telemetry only: no judgement reads it (AC-17).
+   *  Omitted by services that do not report one. */
+  confidence?: number;
   /** Optional word-level detail; providers that cannot supply it omit it. */
   wordConfidences?: WordConfidence[];
   isFinal: boolean;
