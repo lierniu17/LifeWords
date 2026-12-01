@@ -86,10 +86,11 @@ export const RealInterfaceWithoutAsset: Story = {
   play: async ({ canvasElement }) => {
     // A missing asset stays visible as a slot; it must not silently become a
     // generated-looking interface.
-    await expect(within(canvasElement).getByTestId("real-interface")).toHaveAttribute(
-      "data-asset-type",
-      "ui_screenshot-placeholder",
-    );
+    const slot = within(canvasElement).getByTestId("real-interface");
+    await expect(slot).toHaveAttribute("data-asset-type", "ui_screenshot-placeholder");
+    // The empty slot carries no words: a learner cannot read, and developer
+    // copy here reads as an instruction.
+    expect(slot.textContent?.trim()).toBe("");
   },
 };
 

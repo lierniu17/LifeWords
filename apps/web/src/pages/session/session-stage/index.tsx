@@ -29,7 +29,13 @@ export interface SessionStageModuleProps {
   dispatch: Dispatch<SessionAction>;
 }
 
-const FEEDBACK_DWELL_MS = 900;
+/**
+ * The "对了" card stays until its own line has been spoken, plus a beat to take
+ * it in. A fixed 900ms cut the line off and the card was gone before an older
+ * learner had looked at it. The cap only guards a line that never reports done.
+ */
+const FEEDBACK_AFTER_LINE_MS = 800;
+const FEEDBACK_MAX_DWELL_MS = 6_000;
 const PRIMING_UNFAMILIAR_MESSAGE = "不着急，我们慢慢来";
 const BRAKE_MESSAGE = "好，我等你";
 /**
@@ -114,10 +120,18 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   })();
 
   const speaker = { learnerId, sessionId: state.sessionId };
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speech = useScriptedSpeech(audioText, {
     speaker,
     onDone: () => {
-      if (stateRef.current.phase === "priming") setPrimingDoneFor(stateRef.current.sessionId);
+      const current = stateRef.current;
+      if (current.phase === "priming") setPrimingDoneFor(current.sessionId);
+      if (current.phase === "teaching" && current.view === "feedback") {
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => {
+          dispatch({ type: "feedbackDone", now: Date.now() });
+        }, FEEDBACK_AFTER_LINE_MS);
+      }
     },
   });
 
@@ -170,14 +184,19 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     if (state.phase !== "priming" && primingNotice !== null) setPrimingNotice(null);
   }, [state.phase, primingNotice]);
 
-  // Correct-answer feedback is a short, self-dismissing confirmation; wrong
-  // answers stay on the fallback screen until the learner acts.
+  // Correct-answer feedback dismisses itself once its line is done (see the
+  // speech onDone above); wrong answers stay on the fallback screen until the
+  // learner acts. This effect only holds the cap and cleans up on leaving.
   useEffect(() => {
     if (state.view !== "feedback") return;
-    const timer = setTimeout(() => {
+    const cap = setTimeout(() => {
       dispatch({ type: "feedbackDone", now: Date.now() });
-    }, FEEDBACK_DWELL_MS);
-    return () => clearTimeout(timer);
+    }, FEEDBACK_MAX_DWELL_MS);
+    return () => {
+      clearTimeout(cap);
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    };
   }, [dispatch, state.view]);
 
   // AC-22: at 20 minutes, ask the reducer to wrap up. The reducer decides
