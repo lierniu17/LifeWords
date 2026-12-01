@@ -44,6 +44,24 @@ export const Level3: Story = {
   },
 };
 
+// The session prints the prompt on the card below the strip, so the strip
+// marks the rung only. The sentence stays announced, never printed twice.
+export const Compact: Story = {
+  args: { level: 1, message: "没关系，我再念一遍，慢慢看。", compact: true },
+  play: async ({ canvasElement }) => {
+    const hint = within(canvasElement).getByRole("status");
+    await expect(hint).toHaveAttribute(
+      "data-voice-cue",
+      "第 1 级提示：没关系，我再念一遍，慢慢看。",
+    );
+    expect(canvasElement.querySelectorAll("[data-rung]")).toHaveLength(3);
+    const sentence = within(canvasElement).getByText("没关系，我再念一遍，慢慢看。");
+    expect(sentence.className).toContain("sr-only");
+    // One row of rung marks, not the two-line strip (~84px).
+    expect(hint.getBoundingClientRect().height).toBeLessThanOrEqual(64);
+  },
+};
+
 const FOUR = [{ value: "接" }, { value: "按" }, { value: "拉" }, { value: "衔" }];
 const TWO = [{ value: "接" }, { value: "按" }];
 

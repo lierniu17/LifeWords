@@ -10,6 +10,12 @@ export type FallbackHintLevel = 1 | 2 | 3;
 export interface FallbackHintProps {
   level: FallbackHintLevel;
   message: string;
+  /**
+   * Hide the sentence and keep only the rung marks. Use it when the same line
+   * is already on the card below: printing it twice pushed the answer tiles
+   * off a 390×844 screen. The line is still announced and spoken.
+   */
+  compact?: boolean;
 }
 
 const STYLES: Record<FallbackHintLevel, string> = {
@@ -24,7 +30,7 @@ const ICONS = {
   3: FiImage,
 } as const;
 
-export function FallbackHint({ level, message }: FallbackHintProps) {
+export function FallbackHint({ level, message, compact = false }: FallbackHintProps) {
   const Icon = ICONS[level];
   const cue = `第 ${level} 级提示：${message}`;
 
@@ -38,7 +44,7 @@ export function FallbackHint({ level, message }: FallbackHintProps) {
     >
       <Icon aria-hidden="true" className="mt-1 shrink-0 text-2xl" />
 
-      <div className="flex flex-col gap-xs">
+      <div className={compact ? "flex items-center self-center" : "flex flex-col gap-xs"}>
         <div aria-hidden="true" className="flex items-center gap-xs">
           {[1, 2, 3].map((rung) => (
             <span
@@ -52,7 +58,11 @@ export function FallbackHint({ level, message }: FallbackHintProps) {
             />
           ))}
         </div>
-        <p className="type-body-md font-semibold">{message}</p>
+        {compact ? (
+          <span className="sr-only">{message}</span>
+        ) : (
+          <p className="type-body-md font-semibold">{message}</p>
+        )}
       </div>
     </div>
   );
