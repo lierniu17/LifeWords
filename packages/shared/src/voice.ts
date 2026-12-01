@@ -1,6 +1,6 @@
-// Voice-adapter contracts — three narrow interfaces, no provider chosen yet.
+// Voice-adapter contracts — three narrow interfaces.
 //
-// The provider is undecided (spec "待定项"), so nothing here names a vendor.
+// Nothing here names a vendor: providers are swappable behind these shapes.
 // The shapes must absorb the two forms we know are plausible:
 //
 //   * confidence may be sentence-level only, or word-level too (`wordConfidences`
@@ -9,7 +9,7 @@
 //     with a short-lived token) or travel through the Bridge (`backend_proxy`).
 //
 // Implementations live per tier. The Bridge ships a scripted stub for tests and
-// E2E, plus empty real adapters with TODOs until a provider is selected.
+// E2E, plus real adapters (Aliyun ISI for speech, DeepSeek for the LLM).
 
 import type { ExpectedResponse, ScriptSegment, TeachingStage } from "./types.ts";
 

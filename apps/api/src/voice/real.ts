@@ -1,11 +1,11 @@
-// The LLM adapter is still an EMPTY shell: no provider is chosen (PRD 14).
+// The LLM stand-in for VOICE_ADAPTER=real without DEEPSEEK_API_KEY.
 // It throws rather than faking success, so nothing looks integrated when it is
-// not. No live path calls it yet. Speech is in aliyun-isi.ts.
+// not. Speech is in aliyun-isi.ts; the configured LLM is deepseek-llm.ts.
 
 import type { LlmAdapter, LlmTurnInput, LlmTurnOutput } from "@app/shared";
 
-export class RealLlmAdapter implements LlmAdapter {
+export class UnconfiguredLlmAdapter implements LlmAdapter {
   async respond(_input: LlmTurnInput): Promise<LlmTurnOutput> {
-    throw new Error("TODO: LLM 提供商未定，真实适配器尚未实现");
+    throw new Error("未配置 DEEPSEEK_API_KEY，LLM 不可用");
   }
 }

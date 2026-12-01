@@ -27,8 +27,8 @@ export interface AppDeps {
   /** Enables POST /api/test/reset. Only the E2E stack sets this. */
   e2eSupport?: boolean;
   /**
-   * STT/TTS/LLM adapters. Defaults to the scripted stubs because no provider
-   * is selected yet; tests get the same deterministic doubles by default.
+   * STT/TTS/LLM adapters. Defaults to the scripted stubs so nothing needs a
+   * vendor account; tests get the same deterministic doubles by default.
    */
   voice?: VoiceAdapters;
 }
