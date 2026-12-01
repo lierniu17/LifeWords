@@ -19,6 +19,20 @@ export class ApiRequestError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init);
+  // 204 has no body; returning undefined as T is correct for those callers.
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+/** POST JSON, receive bytes. 204 (nothing to play) resolves to null. */
+async function requestBlob(path: string, body: unknown): Promise<Blob | null> {
+  const res = await send(path, { method: "POST", body: JSON.stringify(body) });
+  if (res.status === 204) return null;
+  return res.blob();
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: {
@@ -38,16 +52,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiRequestError(body?.error ?? `请求失败（${res.status}）`, res.status, body?.fields);
   }
-
-  // 204 has no body; returning undefined as T is correct for those callers.
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  return res;
 }
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  postForBlob: (path: string, body: unknown) => requestBlob(path, body),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   del: (path: string) => request<void>(path, { method: "DELETE" }),
