@@ -28,16 +28,16 @@ export const Active: Story = {
 export const Dimmed: Story = {
   args: { variant: "dimmed" },
   play: async ({ canvasElement }) => {
-    // AC-7/teaching flow: the decorative shapes recede while a card takes
-    // focus. The caller name stays readable, and the subtitle states the state
-    // in words (AC-UI-7).
-    expect(parseFloat(getComputedStyle(within(canvasElement).getByTestId("avatar")).opacity)).toBe(
-      0.4,
-    );
-    expect(
-      parseFloat(getComputedStyle(within(canvasElement).getByTestId("call-controls")).opacity),
-    ).toBe(0.4);
-    await expect(within(canvasElement).getByText("画面已淡出")).toBeInTheDocument();
+    // While a card has focus the scene collapses to one row so the answer
+    // tiles fit a 390×844 screen: the avatar recedes, the call shapes go, and
+    // the caller name stays readable. The state is announced (AC-UI-7), never
+    // printed — "画面已淡出" is developer language a learner cannot use.
+    const avatar = within(canvasElement).getByTestId("avatar");
+    expect(parseFloat(getComputedStyle(avatar).opacity)).toBe(0.4);
+    expect(avatar.getBoundingClientRect().height).toBe(48);
+    expect(within(canvasElement).queryByTestId("call-controls")).toBeNull();
+    expect(within(canvasElement).queryByText("画面已淡出")).toBeNull();
+    await expect(within(canvasElement).getByText("来电")).toBeInTheDocument();
     const region = within(canvasElement).getByRole("region");
     await expect(region).toHaveAttribute("data-voice-cue", "妈妈来电，画面已淡出");
   },

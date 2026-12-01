@@ -6,7 +6,7 @@
 // image slot (AC-7, AC-8, AC-UI-8).
 
 import type { ReactNode } from "react";
-import { FiVolume2 } from "react-icons/fi";
+import { FiSmartphone, FiVolume2 } from "react-icons/fi";
 import { Button } from "../../basics/Button/Button.tsx";
 import { Icon } from "../../basics/Icon/Icon.tsx";
 
@@ -232,8 +232,11 @@ export function TeachingCard({
             {screenshotSrc ? (
               <img src={screenshotSrc} alt={screenshotAlt} className="block w-full" />
             ) : (
-              <div className="bg-neutral-bg-layout type-body-md text-neutral-text-secondary flex min-h-48 items-center justify-center px-md text-center">
-                真机截屏占位（不使用生成界面图）
+              // No screenshot yet (PRD 14: asset source open). The slot stays a
+              // visibly empty phone, never a generated interface (AC-8), and
+              // never developer copy a learner would take for an instruction.
+              <div className="bg-neutral-bg-layout text-neutral-text-secondary flex h-32 items-center justify-center">
+                <FiSmartphone aria-hidden="true" className="text-6xl opacity-40" />
               </div>
             )}
             {/* The highlight belongs ON a real screenshot (AC-8). On the

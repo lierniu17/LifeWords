@@ -222,7 +222,10 @@ export function TeachingPanel(props: TeachingPanelProps) {
   return (
     <div className="flex flex-col gap-sm">
       {props.voiceError ? <Banner variant="degraded" message={props.voiceError} /> : null}
-      {isFallbackLevel(fallback) ? <FallbackHint level={fallback} message={prompt} /> : null}
+      {/* The card below already prints the prompt; the strip only marks the rung. */}
+      {isFallbackLevel(fallback) ? (
+        <FallbackHint level={fallback} message={prompt} compact />
+      ) : null}
 
       {fallback === 3 ? (
         <div className="flex justify-center">
