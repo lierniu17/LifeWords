@@ -28,3 +28,4 @@ design-refs/
 test-results/
 playwright-report/
 coverage/
+docs/acceptance/
