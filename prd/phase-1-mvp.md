@@ -603,8 +603,8 @@ LifeWords 的用户群体特殊，早期不可能有大规模真实会话数据�
 
 | 问题 | 现状 | 阻塞什么 | 何时定 |
 |---|---|---|---|
-| 语音服务商（STT / TTS） | 阿里云 ISI，走 Bridge 代理：一句话识别与合成的适配器已实现；合成音频还没接到前端播放 | 真实 TTS 播放、e2e:bot 走真语音 | 开发中期，拿到账号后 |
-| LLM 提供商 | 未定，需支持 tool use 与中文 | Agent 编排的 content 质量 | 同上 |
+| 语音服务商（STT / TTS） | 已定：阿里云 ISI，走 Bridge 代理。一句话识别与合成已实现，脚本台词由前端经 `/api/speech` 播放 ISI 音色 | e2e:bot 走真语音 | — |
+| LLM 提供商 | 已定：DeepSeek（OpenAI 兼容接口，JSON 输出）。适配器已实现，配 `DEEPSEEK_API_KEY` 启用；即兴对话轮何时触发尚未定，流程里还没有调用点 | 即兴对话轮、Agent 编排的 content 质量 | 即兴轮单独走 grilling + spec |
 | 云端部署平台 | 未定。开发阶段只跑本机 Docker | 真实用户验收、线上指标 | 开发完成后 |
 | `ui_screenshot` 素材来源 | 未定：真实手机截屏，还是照着真实界面做模拟图 | `real_interface` 阶段的素材生产 | 设计阶段 |
 

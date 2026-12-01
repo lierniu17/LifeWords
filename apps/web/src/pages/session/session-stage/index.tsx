@@ -113,7 +113,9 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
     return spokenPromptText(state);
   })();
 
+  const speaker = { learnerId, sessionId: state.sessionId };
   const speech = useScriptedSpeech(audioText, {
+    speaker,
     onDone: () => {
       if (stateRef.current.phase === "priming") setPrimingDoneFor(stateRef.current.sessionId);
     },
@@ -151,6 +153,7 @@ export function SessionStageModule({ learnerId, state, dispatch }: SessionStageM
   // would replay the whole priming script. Only after it finishes does the
   // 3-second auto-advance window start.
   const primingNoticeSpeech = useScriptedSpeech(primingNotice ?? "", {
+    speaker,
     auto: false,
     onDone: () => {
       if (primingNotice) setPrimingNoticeDone(true);

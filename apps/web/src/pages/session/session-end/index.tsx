@@ -44,20 +44,23 @@ export function SessionEndModule({ learnerId, state, dispatch, onRestart }: Sess
     submitEnd();
   }, [state.phase, state.sessionId, submitEnd]);
 
+  const speaker = { learnerId, sessionId: state.sessionId };
   const recap = useScriptedSpeech(
     state.litWords.length > 0
       ? `今天点亮了 ${state.litWords.length} 个字：${state.litWords.join("、")}`
       : "",
-    { auto: false },
+    { auto: false, speaker },
   );
 
   // The retained icons are explained by voice: "右下角那个". The summary's
   // replay and the recap's direct exit are the only explicit controls here.
   const summaryInstruction = useScriptedSpeech(
     state.phase === "summary" && state.summaryStep === "grid" ? "想再听一遍，点右下角那个。" : "",
+    { speaker },
   );
   const recapInstruction = useScriptedSpeech(
     state.phase === "recap" ? "最后一个字，念不出来也没关系。想直接结束，点右下角那个。" : "",
+    { speaker },
   );
 
   const voice = useVoiceInput({
