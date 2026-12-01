@@ -1,6 +1,6 @@
-// Voice-adapter contracts — three narrow interfaces, no provider chosen yet.
+// Voice-adapter contracts — three narrow interfaces.
 //
-// The provider is undecided (spec "待定项"), so nothing here names a vendor.
+// Nothing here names a vendor: providers are swappable behind these shapes.
 // The shapes must absorb the two forms we know are plausible:
 //
 //   * confidence may be sentence-level only, or word-level too (`wordConfidences`
@@ -9,7 +9,7 @@
 //     with a short-lived token) or travel through the Bridge (`backend_proxy`).
 //
 // Implementations live per tier. The Bridge ships a scripted stub for tests and
-// E2E, plus empty real adapters with TODOs until a provider is selected.
+// E2E, plus real adapters (Aliyun ISI for speech, DeepSeek for the LLM).
 
 import type { ExpectedResponse, ScriptSegment, TeachingStage } from "./types.ts";
 
@@ -24,7 +24,7 @@ import type { ExpectedResponse, ScriptSegment, TeachingStage } from "./types.ts"
  */
 export interface AudioChunk {
   data: Uint8Array;
-  encoding: "pcm16" | "webm-opus" | "wav" | "mp3";
+  encoding: "pcm16" | "webm-opus" | "wav" | "mp3" | "unknown";
 }
 
 /**
@@ -53,8 +53,9 @@ export interface WordConfidence {
 
 export interface SttResult {
   transcript: string;
-  /** Sentence-level confidence. Telemetry only: no judgement reads it (AC-17). */
-  confidence: number;
+  /** Sentence-level confidence. Telemetry only: no judgement reads it (AC-17).
+   *  Omitted by services that do not report one. */
+  confidence?: number;
   /** Optional word-level detail; providers that cannot supply it omit it. */
   wordConfidences?: WordConfidence[];
   isFinal: boolean;

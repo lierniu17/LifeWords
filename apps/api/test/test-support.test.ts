@@ -76,7 +76,7 @@ describe("POST /api/test/voice", () => {
       db: handle.db,
       version: "test",
       e2eSupport: true,
-      voice: createRealAdapters(),
+      voice: createRealAdapters({ accessKeyId: "x", accessKeySecret: "x", appKey: "x" }),
     });
 
     const res = await app.request("/api/test/voice", {

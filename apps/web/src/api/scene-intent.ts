@@ -10,7 +10,7 @@ export interface SceneIntentResponse {
   matched: boolean;
   scene_id: string | null;
   transcript: string;
-  confidence: number;
+  confidence?: number;
   message: string | null;
 }
 

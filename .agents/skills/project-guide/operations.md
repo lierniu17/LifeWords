@@ -77,6 +77,6 @@ DROP DATABASE "lifewords_test_<pid>_<ts>";
 | 代码回归 | `git revert` 或回到上一个 commit；没有线上版本可回滚 |
 | 本地库结构坏了 | 先备份：`docker compose exec -T postgres pg_dump -U lifewords -Fc lifewords > ../lifewords.dump`。这是所有 worktree 共用的唯一持久库，确认可以丢弃或有备份后，`docker compose down -v` 再重新 `up -d postgres` + `pnpm db:migrate:local` |
 | 只清业务数据 | 上面的 TRUNCATE 清单；`learners` 也在内，会重置限流分区 |
-| 语音适配器疑似坏了 | 确认 `VOICE_ADAPTER=stub`；`real` 是空壳，会抛 TODO 错误 |
+| 语音适配器疑似坏了 | 看 API 日志的 `voice.provider_error`（服务商报错）和 `voice.bad_audio`（格式不对）；先切回 `VOICE_ADAPTER=stub` |
 
 一期没有 stage 环境，也没有 production 发布动作。**任何清库/删卷操作只对本机执行。**

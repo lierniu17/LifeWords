@@ -46,7 +46,8 @@ pnpm dev                          # API :8787 + Vite :5173
 | `DATABASE_URL` | `postgres://lifewords:lifewords@127.0.0.1:5432/lifewords` | 唯一持久库 |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | API 监听 |
 | `E2E_SUPPORT` | `0` | 置 `1` 才挂 `POST /api/test/reset`；只给 E2E 栈 |
-| `VOICE_ADAPTER` | `stub` | `stub` 用脚本化假适配器；`real` 是未实现的空壳，会显式报错 |
+| `VOICE_ADAPTER` | `stub` | `stub` 用脚本化假适配器；`real` 走阿里云 ISI，缺密钥时拒绝启动 |
+| `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` / `ALIYUN_NLS_APPKEY` | 无 | 仅 `real` 需要；`pnpm dev` 从根目录 `.env` 读，每个 worktree 各有一份 |
 
 **不要**把 `E2E_SUPPORT=1` 指向你关心的开发库 —— reset 路由会 TRUNCATE 所有表。
 

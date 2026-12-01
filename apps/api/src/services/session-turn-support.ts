@@ -5,6 +5,7 @@
 // assemble the response/SSE shapes; none of them decides a teaching judgement.
 
 import {
+  type AudioChunk,
   buildScenePrimingUnit,
   buildTeachingUnit,
   litWordsFromEvidence,
@@ -25,12 +26,14 @@ import { appendSessionEvents } from "./session-event-service.ts";
 
 export type TurnResult = z.infer<typeof SessionTurnResultSchema>;
 
-export function encodingFor(mimeType: string): "pcm16" | "webm-opus" | "wav" | "mp3" {
+export function encodingFor(mimeType: string): AudioChunk["encoding"] {
   const lower = mimeType.toLowerCase();
   if (lower.includes("webm")) return "webm-opus";
   if (lower.includes("wav")) return "wav";
   if (lower.includes("mpeg") || lower.includes("mp3")) return "mp3";
-  return "pcm16";
+  if (lower.includes("pcm") || lower.includes("l16")) return "pcm16";
+  // Never guess: mp4 labelled as PCM is noise the recogniser hears as silence.
+  return "unknown";
 }
 
 export function decodeAudio(base64: string, mimeType: string) {

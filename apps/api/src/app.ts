@@ -15,6 +15,7 @@ import { createHealthRoutes } from "./routes/health.ts";
 import { createPrimingIntentRoutes } from "./routes/priming-intent.ts";
 import { createSceneIntentRoutes } from "./routes/scene-intent.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
+import { createSpeechRoutes } from "./routes/speech.ts";
 import { createTestSupportRoutes } from "./routes/test-support.ts";
 import { createVoiceCommandRoutes } from "./routes/voice-command.ts";
 import { createStubAdapters, type VoiceAdapters } from "./voice/index.ts";
@@ -26,8 +27,8 @@ export interface AppDeps {
   /** Enables POST /api/test/reset. Only the E2E stack sets this. */
   e2eSupport?: boolean;
   /**
-   * STT/TTS/LLM adapters. Defaults to the scripted stubs because no provider
-   * is selected yet; tests get the same deterministic doubles by default.
+   * STT/TTS/LLM adapters. Defaults to the scripted stubs so nothing needs a
+   * vendor account; tests get the same deterministic doubles by default.
    */
   voice?: VoiceAdapters;
 }
@@ -64,6 +65,8 @@ export function createApp({
   app.route("/api", createPrimingIntentRoutes(db, voice));
   // Brake / fatigue / replay commands; no evidence and no stage change.
   app.route("/api", createVoiceCommandRoutes(db, voice));
+  // Scripted lines in the provider voice; 204 in stub mode (browser speaks).
+  app.route("/api", createSpeechRoutes(db, voice));
   // The turn endpoint consumes the adapters; keeping them an explicit
   // dependency (rather than a module singleton) lets tests inject failures
   // without touching process env.

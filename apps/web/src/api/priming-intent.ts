@@ -8,7 +8,7 @@ import { api } from "./client.ts";
 export interface PrimingIntentResponse {
   familiar: boolean;
   transcript: string;
-  confidence: number;
+  confidence?: number;
   reason: "familiar" | "unfamiliar" | "unclear" | "unavailable";
 }
 
